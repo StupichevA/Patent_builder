@@ -1,0 +1,44 @@
+# macOS and editor metadata
+.DS_Store
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Generated patent files and temporary renders
+output/
+tmp/
+
+# Generated presentation previews and inspection reports
+.codex-pptx/rendered/
+*.inspect.ndjson
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+~$*.docx
+~$*.pptx
