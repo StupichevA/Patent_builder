@@ -131,4 +131,4 @@ tests/                   автотесты
 Тесты: `python -m unittest discover -s tests`.
 
 Командная строка (без веб-интерфейса): `python patent_builder.py ISM_mols.sdf synthesis.docx bio.docx --no-llm --output output/patent_draft.docx`.
-Для LLM задайте переменную `GROQ_API_KEY` или `GEMINI_API_KEY` (`--provider gemini`).
+Для LLM задайте переменную `GROQ_API_KEY`, `OPENAI_API_KEY` или `GEMINI_API_KEY` (`--provider gemini`).
