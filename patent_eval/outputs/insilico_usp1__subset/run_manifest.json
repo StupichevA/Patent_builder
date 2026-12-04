@@ -1,0 +1,80 @@
+{
+  "case_files": [
+    "bio.docx",
+    "synthesis.docx",
+    "compounds.sdf"
+  ],
+  "n_structures_parsed": 9,
+  "compounds": [
+    {
+      "id": 1,
+      "confirmed": true,
+      "note_no": 1,
+      "basis": "порядок + масса",
+      "final_lcms": 506.2,
+      "yield_pct": 32,
+      "nmr_integral": 22
+    },
+    {
+      "id": 2,
+      "confirmed": true,
+      "note_no": 2,
+      "basis": "порядок + масса",
+      "final_lcms": 506.2,
+      "yield_pct": 39,
+      "nmr_integral": 22
+    },
+    {
+      "id": 3,
+      "confirmed": true,
+      "note_no": 3,
+      "basis": "порядок + масса",
+      "final_lcms": 507.2,
+      "yield_pct": 81,
+      "nmr_integral": 21
+    },
+    {
+      "id": 4,
+      "confirmed": true,
+      "note_no": 4,
+      "basis": "порядок + масса",
+      "final_lcms": 507.2,
+      "yield_pct": 27,
+      "nmr_integral": 21
+    },
+    {
+      "id": 5,
+      "confirmed": true,
+      "note_no": 5,
+      "basis": "порядок + масса",
+      "final_lcms": 507.2,
+      "yield_pct": 10,
+      "nmr_integral": 21
+    },
+    {
+      "id": 6,
+      "confirmed": true,
+      "note_no": 6,
+      "basis": "порядок + масса",
+      "final_lcms": 506.2,
+      "yield_pct": 22,
+      "nmr_integral": 22
+    },
+    {
+      "id": 7,
+      "confirmed": false,
+      "note_no": 12,
+      "basis": "только масса (кандидатов: 1, проверьте вручную) (не применено)"
+    },
+    {
+      "id": 8,
+      "confirmed": false
+    },
+    {
+      "id": 9,
+      "confirmed": false
+    }
+  ],
+  "used_llm": false,
+  "elapsed_s": 1.52
+}

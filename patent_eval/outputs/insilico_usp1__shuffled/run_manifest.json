@@ -1,0 +1,111 @@
+{
+  "case_files": [
+    "bio.docx",
+    "synthesis.docx",
+    "compounds.sdf"
+  ],
+  "n_structures_parsed": 15,
+  "compounds": [
+    {
+      "id": 1,
+      "confirmed": false,
+      "note_no": 3,
+      "basis": "только масса (кандидатов: 4, проверьте вручную) (не применено)"
+    },
+    {
+      "id": 2,
+      "confirmed": false,
+      "note_no": 4,
+      "basis": "только масса (кандидатов: 3, проверьте вручную) (не применено)"
+    },
+    {
+      "id": 3,
+      "confirmed": false
+    },
+    {
+      "id": 4,
+      "confirmed": true,
+      "note_no": 8,
+      "basis": "уникальная масса + ЯМР",
+      "final_lcms": 524.2,
+      "yield_pct": 18,
+      "nmr_integral": 20
+    },
+    {
+      "id": 5,
+      "confirmed": false,
+      "note_no": 5,
+      "basis": "порядок + масса (не применено)"
+    },
+    {
+      "id": 6,
+      "confirmed": false,
+      "note_no": 12,
+      "basis": "только масса (кандидатов: 2, проверьте вручную) (не применено)"
+    },
+    {
+      "id": 7,
+      "confirmed": false
+    },
+    {
+      "id": 8,
+      "confirmed": true,
+      "note_no": 10,
+      "basis": "уникальная масса + ЯМР",
+      "final_lcms": 533.3,
+      "yield_pct": 6,
+      "nmr_integral": 23
+    },
+    {
+      "id": 9,
+      "confirmed": true,
+      "note_no": 9,
+      "basis": "порядок + масса",
+      "final_lcms": 539.2,
+      "yield_pct": 16,
+      "nmr_integral": 21
+    },
+    {
+      "id": 10,
+      "confirmed": false,
+      "note_no": 1,
+      "basis": "только масса (кандидатов: 3, проверьте вручную) (не применено)"
+    },
+    {
+      "id": 11,
+      "confirmed": false,
+      "note_no": 2,
+      "basis": "только масса (кандидатов: 2, проверьте вручную) (не применено)"
+    },
+    {
+      "id": 12,
+      "confirmed": true,
+      "note_no": 11,
+      "basis": "уникальная масса + ЯМР",
+      "final_lcms": 561.3,
+      "yield_pct": 6,
+      "nmr_integral": 27
+    },
+    {
+      "id": 13,
+      "confirmed": true,
+      "note_no": 7,
+      "basis": "уникальная масса + ЯМР",
+      "final_lcms": 537.2,
+      "yield_pct": 11,
+      "nmr_integral": 23
+    },
+    {
+      "id": 14,
+      "confirmed": false
+    },
+    {
+      "id": 15,
+      "confirmed": false,
+      "note_no": 6,
+      "basis": "только масса (кандидатов: 1, проверьте вручную) (не применено)"
+    }
+  ],
+  "used_llm": false,
+  "elapsed_s": 1.86
+}

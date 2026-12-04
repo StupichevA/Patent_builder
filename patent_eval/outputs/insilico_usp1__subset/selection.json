@@ -1,0 +1,135 @@
+{
+  "variable_atoms": {
+    "X1": [
+      "C",
+      "N"
+    ],
+    "X2": [
+      "C",
+      "N"
+    ],
+    "X3": [
+      "C",
+      "N"
+    ],
+    "X4": [
+      "C",
+      "N"
+    ],
+    "X5": [
+      "C",
+      "N"
+    ],
+    "X6": [
+      "C",
+      "N"
+    ],
+    "X7": [
+      "C",
+      "N"
+    ],
+    "X8": [
+      "C",
+      "N"
+    ]
+  },
+  "positions": {
+    "R9": [
+      {
+        "text": "hydrogen",
+        "supported": true,
+        "examples": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ]
+      },
+      {
+        "text": "optionally substituted C1-6 alkyl",
+        "supported": false,
+        "examples": [
+          8,
+          9
+        ]
+      },
+      {
+        "text": "halo",
+        "supported": false,
+        "examples": []
+      },
+      {
+        "text": "-CN",
+        "supported": false,
+        "examples": []
+      },
+      {
+        "text": "-OR (R = optionally substituted C1-6 alkyl)",
+        "supported": false,
+        "examples": []
+      }
+    ],
+    "R9'": [
+      {
+        "text": "hydrogen",
+        "supported": true,
+        "examples": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          9
+        ]
+      },
+      {
+        "text": "optionally substituted C1-6 alkyl",
+        "supported": false,
+        "examples": [
+          8
+        ]
+      },
+      {
+        "text": "halo",
+        "supported": false,
+        "examples": []
+      },
+      {
+        "text": "-CN",
+        "supported": false,
+        "examples": []
+      },
+      {
+        "text": "-OR (R = optionally substituted C1-6 alkyl)",
+        "supported": false,
+        "examples": []
+      }
+    ]
+  },
+  "metrics": {
+    "coverage": 1,
+    "definitions": 10,
+    "supported_share": 1,
+    "breadth_log10": 0
+  },
+  "risk": {
+    "score": 0,
+    "band": "н/д"
+  },
+  "compound_status": {
+    "1": "confirmed",
+    "2": "confirmed",
+    "3": "confirmed",
+    "4": "confirmed",
+    "5": "confirmed",
+    "6": "confirmed",
+    "7": "prophetic",
+    "8": "prophetic",
+    "9": "prophetic"
+  }
+}

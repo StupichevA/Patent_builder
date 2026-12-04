@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patent Builder</title>
+<style>
+  :root { --bg:#f4f6fa; --card:#fff; --ink:#1c2230; --mute:#677086; --line:#e2e6ee; --acc:#3b5bdb; --acc2:#e8edff; --ok:#1f7a45; --bad:#b42a2a; --warn:#8a5a00; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif; }
+  main { max-width:980px; margin:0 auto; padding:28px 18px 80px; }
+  h1 { font-size:26px; margin:0 0 4px; } h2 { font-size:18px; margin:0 0 12px; } h3 { font-size:15px; margin:0 0 6px; }
+  .sub { color:var(--mute); margin:0 0 22px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin-bottom:18px; }
+  .step { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; background:var(--acc); color:#fff; font-weight:700; font-size:14px; margin-right:8px; }
+  .guide ol { margin:6px 0 10px 20px; padding:0; } .guide li { margin:5px 0; }
+  .guide table { border-collapse:collapse; width:100%; margin:8px 0; font-size:14px; }
+  .guide td, .guide th { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:10px; background:var(--acc2); color:var(--acc); }
+  .tag.req { background:#fde8e8; color:var(--bad); }
+  details > summary { cursor:pointer; font-weight:600; margin:8px 0; }
+  .muted { color:var(--mute); font-size:13px; }
+  /* upload */
+  #drop { border:2px dashed #b9c2d6; border-radius:14px; padding:34px 16px; text-align:center; color:var(--mute); cursor:pointer; background:#fafbfd; transition:.15s; }
+  #drop.over { border-color:var(--acc); background:var(--acc2); color:var(--acc); }
+  #drop b { color:var(--ink); }
+  #files { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 0; }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border:1px solid var(--line); background:#fff; border-radius:16px; font-size:13px; }
+  .chip button { border:0; background:none; cursor:pointer; color:var(--mute); font-size:15px; padding:0; }
+  button.main { background:var(--acc); color:#fff; border:0; border-radius:10px; padding:10px 18px; font:inherit; font-weight:600; cursor:pointer; }
+  button.main:disabled { background:#a9b4d6; cursor:default; }
+  a.mainlink { background:var(--acc); color:#fff; border-radius:10px; padding:10px 18px; font-weight:600; text-decoration:none; display:inline-block; }
+  button.sec { background:#fff; color:var(--acc); border:1px solid var(--acc); border-radius:10px; padding:9px 16px; font:inherit; font-weight:600; cursor:pointer; text-decoration:none; display:inline-block; }
+  .msg { margin-top:10px; padding:9px 12px; border-radius:9px; font-size:13.5px; }
+  .msg.info { background:#eef3ff; color:#2c418f; } .msg.err { background:#fde8e8; color:var(--bad); } .msg.warn { background:#fff4e0; color:var(--warn); }
+  .spin { display:inline-block; width:14px; height:14px; border:2px solid #c8d0e6; border-top-color:var(--acc); border-radius:50%; animation:s 0.8s linear infinite; vertical-align:-2px; margin-right:6px; }
+  @keyframes s { to { transform:rotate(360deg); } }
+  /* constructor */
+  #constructor { display:none; }
+  .ctor-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .ctor-head .title { font-weight:700; font-size:16px; }
+  .presets { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin:8px 0 14px; }
+  .presets button { text-align:left; padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:#fff; cursor:pointer; font:inherit; }
+  .presets button:hover { border-color:var(--acc); } .presets button.on { border-color:var(--acc); box-shadow:0 0 0 2px #3b5bdb25; background:var(--acc2); }
+  .presets b { display:block; font-size:13.5px; } .presets span { color:var(--mute); font-size:12px; }
+  .formula { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px; text-align:center; margin-bottom:12px; }
+  .formula img { max-width:100%; height:auto; max-height:300px; }
+  .pos { border-top:1px solid var(--line); padding:12px 0 6px; }
+  .pos h3 { color:var(--ink); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:6px 14px; }
+  .pill { display:flex; align-items:center; gap:9px; padding:5px 0; cursor:pointer; font-size:14px; }
+  .pill input { display:none; }
+  .pill .box { width:20px; height:20px; border-radius:50%; border:2px solid #aab3c8; flex:none; display:flex; align-items:center; justify-content:center; font-size:12px; color:#fff; }
+  .pill input:checked + .box { background:var(--acc); border-color:var(--acc); }
+  .pill input:checked + .box::after { content:"\2713"; }
+  .dot { font-size:11px; margin-left:4px; } .dot.c { color:var(--ok); } .dot.p { color:#c27b00; } .dot.x { color:var(--bad); }
+  .tiles { display:grid; grid-template-columns:1fr 1fr; gap:14px 24px; border-top:1px solid var(--line); margin-top:10px; padding-top:14px; }
+  .tile .k { color:var(--mute); font-size:13px; } .tile .v { font-size:28px; font-weight:700; line-height:1.15; }
+  .gauge { height:10px; border-radius:6px; background:linear-gradient(90deg,#2e9e5b,#e0b02b 45%,#e07a2b 70%,#cf3b3b); position:relative; margin:6px 0 2px; }
+  .gauge i { position:absolute; top:-4px; width:4px; height:18px; background:#1c2230; border-radius:2px; transform:translateX(-2px); }
+  .risk { display:flex; align-items:baseline; gap:10px; margin-top:14px; border-top:1px solid var(--line); padding-top:12px; }
+  .risk .n { font-size:24px; font-weight:700; } .risk .b { font-weight:600; }
+  table.comp { width:100%; border-collapse:collapse; font-size:13px; }
+  table.comp td, table.comp th { padding:5px 6px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
+  table.comp img { width:110px; display:block; }
+  .ok { color:var(--ok); font-weight:600; } .bad { color:var(--bad); font-weight:600; }
+  select, input[type=password], input[type=text] { font:inherit; padding:5px 8px; border:1px solid var(--line); border-radius:8px; }
+  /* output */
+  #build, #output { display:none; }
+  .opts label { display:block; margin:4px 0; cursor:pointer; }
+  .dl { display:flex; gap:10px; flex-wrap:wrap; margin:10px 0 14px; }
+  .sec-text { white-space:pre-wrap; font:13.5px/1.55 Georgia,"Times New Roman",serif; background:#fafbfd; border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:6px 0 10px; }
+  .w { padding:6px 10px; border-radius:8px; margin:5px 0; font-size:13.5px; }
+  .w.error { background:#fde8e8; color:var(--bad); } .w.warning { background:#fff4e0; color:var(--warn); } .w.review { background:#eef3ff; color:#2c418f; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Patent Builder</h1>
+  <p class="sub">От лабораторных данных к проекту патентной заявки: загрузите файлы, выберите формулу Маркуша и получите редактируемый DOCX.</p>
+
+  <!-- ===================== РУКОВОДСТВО ===================== -->
+  <section class="card guide" id="guide">
+    <h2>Как пользоваться</h2>
+    <ol>
+      <li><b>Загрузите файлы</b> с результатами исследований (список ниже).</li>
+      <li><b>Нажмите «Проанализировать».</b> Программа найдёт общую структуру всех соединений, определит, какие из них подтверждены экспериментально, и предложит формулу Маркуша.</li>
+      <li><b>Выберите формулу Маркуша.</b> Включайте и выключайте допустимые заместители или нажмите готовый уровень риска. Под выбором сразу видно, сколько вариантов соединений охватывает формула и сколько из них не подтверждено экспериментом.</li>
+      <li><b>Нажмите «Собрать заявку»</b> и скачайте DOCX. Ниже появятся все разделы текста и список мест, которые нужно проверить вручную.</li>
+    </ol>
+    <table>
+      <tr><th>Что загружать</th><th>Зачем</th></tr>
+      <tr><td>SDF или MOL со структурами <span class="tag req">обязательно</span></td><td>Химические структуры всех соединений. Порядок записей задаёт нумерацию: Compound 1, 2, 3… Отдельные MOL-файлы собираются в один набор по алфавиту.</td></tr>
+      <tr><td>Описание методов получения (DOCX)</td><td>Методики синтеза, LC-MS, ЯМР. По ним определяется, какие соединения получены на самом деле, и пишутся примеры синтеза в разделе «Examples».</td></tr>
+      <tr><td>Протоколы испытаний (DOCX)</td><td>Описание биологических испытаний для раздела «Examples».</td></tr>
+      <tr><td>Дополнительные материалы (PDF, XLSX/XLSM, CSV/TSV, TXT/MD), по желанию</td><td>Справочный контекст для LLM. Подтверждение соединений и числовые данные берутся только из SDF и записок.</td></tr>
+    </table>
+    <details>
+      <summary>Что значит «подтверждено экспериментально» и что такое уровень риска?</summary>
+      <p><b>Подтверждённое</b> соединение: для него описан синтез и приведены данные LC-MS и ЯМР. Остальные считаются <b>гипотетическими</b>: их нельзя описывать в заявке как реально полученные. Статус каждого можно поменять вручную в таблице соединений.</p>
+      <p><b>Уровень риска</b> показывает, насколько формула Маркуша выходит за пределы того, что подтверждено опытами. Чем шире формула и чем больше заместителей без экспериментальных примеров, тем выше риск возражений эксперта по обоснованности притязаний. Это ориентир для сравнения вариантов, а не юридическая оценка.</p>
+      <p class="muted">Значки рядом с заместителем: <span class="dot c">●</span> есть подтверждённый пример, <span class="dot p">●</span> только гипотетические примеры, <span class="dot x">●</span> расширение без примеров.</p>
+    </details>
+    <details>
+      <summary>Конфиденциальность</summary>
+      <p>Программа работает на вашем компьютере. Данные уходят в интернет только если вы включите LLM (Groq, OpenAI или Gemini) на шаге 3.</p>
+    </details>
+  </section>
+
+  <!-- ===================== 1. ЗАГРУЗКА ===================== -->
+  <section class="card">
+    <h2><span class="step">1</span>Загрузите файлы</h2>
+    <div id="drop"><b>Перетащите файлы сюда</b> или нажмите, чтобы выбрать<br><span class="muted">SDF/MOL, DOCX, PDF, XLSX, CSV, TXT, MD</span></div>
+    <input type="file" id="picker" multiple hidden accept=".sdf,.mol,.docx,.pdf,.xlsx,.xlsm,.csv,.tsv,.txt,.md">
+    <div id="files"></div>
+    <div style="margin-top:14px"><button class="main" id="analyze" disabled>Проанализировать</button></div>
+    <div id="upMsg"></div>
+  </section>
+
+  <!-- ===================== 2. КОНСТРУКТОР ===================== -->
+  <section class="card" id="constructor">
+    <h2><span class="step">2</span>Выберите формулу Маркуша</h2>
+    <p class="muted" style="margin-top:-6px">Отметьте заместители, которые должна охватывать формула, или выберите готовый уровень.</p>
+    <div class="presets" id="presets"></div>
+    <div class="formula"><img id="formulaImg" alt="Общая формула"><div class="muted" id="xinfo"></div></div>
+    <div id="positions"></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="risk"><span class="n" id="score">0</span><span class="muted">/ 100</span><span class="b" id="band"></span></div>
+    <div class="gauge"><i id="needle"></i></div>
+    <div id="alerts"></div>
+    <details>
+      <summary>Как считается риск и число комбинаций</summary>
+      <p class="muted">Комбинации: произведение числа допустимых заместителей по всем позициям. Определение-класс (например, «C1-6 алкил») считается как несколько вариантов по условной оценке, поэтому при наличии классов число приблизительное (≈). Неподтверждённые комбинации: все комбинации минус те, что совпадают с подтверждёнными соединениями.
+      Риск 0–100: за каждое выбранное определение 0 баллов при двух и более подтверждённых примерах, 1 при одном, 2 если примеры только гипотетические, 3 если примеров нет; для классов баллы умножаются на 1,5; сумма делится на 6 баллов на каждую позицию.</p>
+    </details>
+    <details>
+      <summary>Соединения и их статус (можно изменить)</summary>
+      <table class="comp" id="compounds"></table>
+    </details>
+  </section>
+
+  <!-- ===================== 3. СБОРКА ===================== -->
+  <section class="card" id="build">
+    <h2><span class="step">3</span>Соберите заявку</h2>
+    <div class="opts">
+      <label><input type="radio" name="llm" value="none" checked> Без LLM: быстрый черновик по шаблону, ключ не нужен</label>
+      <label><input type="radio" name="llm" value="groq"> Groq (бесплатный API)</label>
+      <label><input type="radio" name="llm" value="openai"> OpenAI (GPT, платный API-ключ)</label>
+      <label><input type="radio" name="llm" value="gemini"> Gemini</label>
+      <div id="keyRow" style="display:none;margin:6px 0 0 22px"><input type="password" id="apiKey" placeholder="API-ключ (не сохраняется)" size="34"></div>
+    </div>
+    <div style="margin-top:12px"><button class="main" id="buildBtn">Собрать заявку</button></div>
+    <div id="buildMsg"></div>
+  </section>
+
+  <!-- ===================== РЕЗУЛЬТАТ ===================== -->
+  <section class="card" id="output">
+    <h2>Результат</h2>
+    <div class="dl" id="downloads"></div>
+    <div id="warnings"></div>
+    <div id="sections"></div>
+  </section>
+</main>
+
+<script>
+// ============================ ЗАГРУЗКА ============================
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let files = [];
+let DATA = null;
+
+function renderFiles() {
+  $('files').innerHTML = files.map((f, i) => `<span class="chip">${esc(f.name)}<button data-i="${i}" title="Убрать">&times;</button></span>`).join('');
+  $('analyze').disabled = !files.some(f => /\.(sdf|mol)$/i.test(f.name));
+  if (files.length && !files.some(f => /\.(sdf|mol)$/i.test(f.name))) setMsg('upMsg', 'warn', 'Добавьте хотя бы один файл со структурами (SDF или MOL).');
+  else setMsg('upMsg', '', '');
+}
+function setMsg(id, cls, html) { $(id).innerHTML = html ? `<div class="msg ${cls}">${html}</div>` : ''; }
+function addFiles(list) {
+  for (const f of list) if (!files.some(x => x.name === f.name && x.size === f.size)) files.push(f);
+  renderFiles();
+}
+$('drop').onclick = () => $('picker').click();
+$('picker').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+['dragenter', 'dragover'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
+$('drop').addEventListener('drop', e => addFiles(e.dataTransfer.files));
+$('files').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { files.splice(+b.dataset.i, 1); renderFiles(); } });
+
+$('analyze').onclick = async () => {
+  $('analyze').disabled = true;
+  setMsg('upMsg', 'info', '<span class="spin"></span>Анализ идёт, это может занять до минуты (поиск общего ядра структур)…');
+  const fd = new FormData(); files.forEach(f => fd.append('files', f));
+  try {
+    const r = await fetch('/api/analyze', { method: 'POST', body: fd });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Ошибка анализа');
+    DATA = j; initConstructor();
+    const notes = (j.notes || []).map(n => `<div class="msg warn">${esc(n)}</div>`).join('');
+    $('upMsg').innerHTML = `<div class="msg info">Готово: найдено соединений — ${j.compounds.length}. Файлы: ${j.files.map(esc).join(', ')}</div>` + notes;
+    $('constructor').style.display = 'block'; $('build').style.display = 'block';
+    $('constructor').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { setMsg('upMsg', 'err', esc(e.message)); }
+  $('analyze').disabled = false;
+};
+
+// ============================ КОНСТРУКТОР: ЛОГИКА ============================
+let status = {}, POS = [], sel = new Set(), current = 2;
+const CLASS_SIZE = { alkyl: 12, haloalkyl: 12, alkoxy: 12, alkenyl: 6, alkynyl: 6, heteroalkyl: 12, cycloalkyl: 5, heterocycloalkyl: 10, aryl: 5, heteroaryl: 15, amino: 10, carbonyl: 8, halo: 4, cyano: 1, cage: 2, other: 5 };
+const key = (p, i) => p + '|' + i;
+const conf = d => d.examples.filter(e => status[e] === 'confirmed').length;
+const proph = d => d.examples.filter(e => status[e] !== 'confirmed').length;
+const size = d => d.kind === 'exact' ? 1 : (CLASS_SIZE[d.cls] || 5);
+function defRisk(d) { const c = conf(d), p = proph(d); const b = c >= 2 ? 0 : c === 1 ? 1 : p > 0 ? 2 : 3; return b * (d.kind === 'class' ? 1.5 : 1); }
+const selectedDefs = p => DATA.positions[p].filter((d, i) => sel.has(key(p, i)));
+const covered = id => POS.every(p => selectedDefs(p).some(d => d.examples.includes(id)));
+const bandOf = s => s < 15 ? 'Низкий' : s < 35 ? 'Умеренный' : s < 60 ? 'Высокий' : 'Очень высокий';
+
+const PRESETS = [
+  { name: 'Только подтверждённое', hint: 'без гипотетических соединений', f: d => d.levels.includes('narrow') && conf(d) > 0 },
+  { name: 'Узкая', hint: 'все примеры, включая гипотетические', f: d => d.levels.includes('narrow') },
+  { name: 'Средняя', hint: 'классы заместителей', f: d => d.levels.includes('medium') },
+  { name: 'Широкая', hint: 'только определения с примерами', f: d => d.levels.includes('broad') && d.examples.length > 0 },
+  { name: 'Максимальная', hint: 'широкая + расширения без примеров', f: d => d.levels.includes('broad') }
+];
+function applyPreset(n) { sel.clear(); POS.forEach(p => DATA.positions[p].forEach((d, i) => { if (PRESETS[n].f(d)) sel.add(key(p, i)); })); }
+
+function metrics() {
+  const ids = DATA.compounds.map(c => c.id);
+  const cc = ids.filter(i => status[i] === 'confirmed'), pp = ids.filter(i => status[i] !== 'confirmed');
+  let total = POS.length ? 1 : 0, anyClass = false, defs = 0, risk = 0, supported = 0, propOnly = 0, unsupported = 0;
+  POS.forEach(p => {
+    const ds = selectedDefs(p); let s = 0;
+    ds.forEach(d => { s += size(d); if (d.kind === 'class') anyClass = true; defs++; risk += defRisk(d); const c = conf(d); if (c > 0) supported++; else if (d.examples.length) propOnly++; else unsupported++; });
+    total *= s;
+  });
+  const covConf = cc.filter(covered), covAll = ids.filter(covered);
+  const tuples = new Set(covConf.map(id => POS.map(p => (DATA.compounds.find(c => c.id === id).sub[p] || 'H')).join('|')));
+  const score = Math.min(100, Math.round(100 * risk / (Math.max(1, POS.length) * 6)));
+  return { total, anyClass, unconf: Math.max(0, total - tuples.size), nConf: cc.length, nProph: pp.length,
+    confCov: covConf.length, prophCov: pp.filter(covered).length, covAll: covAll.length, n: ids.length,
+    defs, supported, propOnly, unsupported, score, band: bandOf(score), empty: POS.filter(p => selectedDefs(p).length === 0) };
+}
+function fmt(n, approx) {
+  let s;
+  if (n < 10000) s = n.toLocaleString('ru-RU');
+  else if (n < 1e6) s = Math.round(n / 100) / 10 + ' тыс.';
+  else if (n < 1e9) s = Math.round(n / 1e5) / 10 + ' млн';
+  else s = n.toExponential(1).replace('e+', '·10^');
+  return (approx ? '≈ ' : '') + s;
+}
+const supNum = s => s.replace(/(\d+)/g, m => m.split('').map(d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+d]).join(''));
+function buildSelection() {
+  const m = metrics(), positions = {};
+  POS.forEach(p => positions[p] = selectedDefs(p).map(d => ({ text: d.text, supported: conf(d) > 0, examples: d.examples })));
+  const cs = {}; DATA.compounds.forEach(c => cs[c.id] = status[c.id]);
+  return { variable_atoms: DATA.variable_atoms, positions,
+    metrics: { coverage: m.covAll / (m.n || 1), definitions: m.defs, supported_share: m.defs ? m.supported / m.defs : 1, breadth_log10: 0 },
+    risk: { score: m.score, band: m.band }, compound_status: cs, combinations: { total: m.total, unconfirmed: m.unconf, approximate: m.anyClass } };
+}
+
+// ============================ КОНСТРУКТОР: ИНТЕРФЕЙС ============================
+function initConstructor() {
+  status = {}; Object.keys(ASSIGN).forEach(k => delete ASSIGN[k]); DATA.compounds.forEach(c => status[c.id] = c.status);
+  POS = Object.keys(DATA.positions);
+  $('formulaImg').src = 'data:image/png;base64,' + DATA.formula_img;
+  const xs = Object.entries(DATA.variable_atoms).map(([x, e]) => `${supNum(x)}: ${e.join(' или ')}`).join(' · ');
+  $('xinfo').textContent = xs ? 'Переменные атомы ядра: ' + xs : '';
+  current = 2; applyPreset(current); update();
+}
+function renderPresets() {
+  $('presets').innerHTML = PRESETS.map((p, i) => `<button data-i="${i}" class="${i === current ? 'on' : ''}"><b>${i + 1}. ${p.name}</b><span>${p.hint}</span></button>`).join('');
+}
+function renderPositions() {
+  $('positions').innerHTML = POS.map(p => {
+    const rows = DATA.positions[p].map((d, i) => {
+      const c = conf(d), h = proph(d);
+      const dot = c > 0 ? '<span class="dot c">●</span>' : h > 0 ? '<span class="dot p">●</span>' : '<span class="dot x">●</span>';
+      const tip = `подтверждённых примеров: ${c}, гипотетических: ${h}`;
+      return `<label class="pill" title="${tip}"><input type="checkbox" data-k="${key(p, i)}" ${sel.has(key(p, i)) ? 'checked' : ''}><span class="box"></span><span>${esc(d.text)}${dot}</span></label>`;
+    }).join('');
+    return `<div class="pos"><h3>Допустимые заместители ${supNum(p)}</h3><div class="grid">${rows}</div></div>`;
+  }).join('');
+}
+function renderTiles() {
+  const m = metrics();
+  $('tiles').innerHTML = `
+    <div class="tile"><div class="k">Комбинаций заместителей</div><div class="v">${fmt(m.total, m.anyClass)}</div></div>
+    <div class="tile"><div class="k">Покрытие исходных молекул</div><div class="v">${Math.round(100 * m.covAll / (m.n || 1))}%</div></div>
+    <div class="tile"><div class="k">Неподтверждённых комбинаций</div><div class="v">${fmt(m.unconf, m.anyClass)}</div></div>
+    <div class="tile"><div class="k">Исходных соединений покрыто</div><div class="v">${m.covAll} из ${m.n}</div>
+      <div class="muted">подтверждённых ${m.confCov} из ${m.nConf}, гипотетических ${m.prophCov} из ${m.nProph}</div></div>`;
+  $('score').textContent = m.score; $('band').textContent = 'Риск: ' + m.band.toLowerCase();
+  $('needle').style.left = m.score + '%';
+  const al = [];
+  if (m.confCov < m.nConf) al.push(['err', 'Формула не покрывает все подтверждённые соединения: ваши лучшие примеры выпадут из притязаний.']);
+  if (m.empty.length) al.push(['err', 'Не выбрано ни одного заместителя для: ' + m.empty.map(supNum).join(', ') + '.']);
+  if (m.unsupported > 0) al.push(['warn', `Есть ${m.unsupported} определений без экспериментальных примеров: возможны возражения по обоснованности.`]);
+  $('alerts').innerHTML = al.map(([c, t]) => `<div class="msg ${c}">${esc(t)}</div>`).join('');
+}
+const ASSIGN = {};  // ручной выбор раздела записки: {id структуры: номер раздела или ''}
+function noteSelect(c) {
+  const cur = (c.id in ASSIGN) ? ASSIGN[c.id] : (c.note_no ?? '');
+  const free = DATA.free_notes || [];
+  const cand = free.filter(f => (c.candidates || []).includes(f.no)), rest = free.filter(f => !(c.candidates || []).includes(f.no));
+  const opt = (v, t) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${t}</option>`;
+  let h = opt('', '— раздела нет —');
+  if (c.note_no != null) h += opt(c.note_no, `раздел ${c.note_no} (найден автоматически)`);
+  h += cand.map(f => opt(f.no, `раздел ${f.no}: масса совпадает (${f.mh})`)).join('');
+  h += rest.map(f => opt(f.no, `раздел ${f.no} (${f.mh})`)).join('');
+  return `<select data-note="${c.id}">${h}</select>`;
+}
+function renderCompounds() {
+  $('compounds').innerHTML = '<tr><th></th><th>№</th><th>Раздел записки синтетика</th><th>Статус</th><th>В формуле</th></tr>' + DATA.compounds.map(c => {
+    const hint = (c.note_no == null && (c.candidates || []).length) ? `<div class="muted">возможные разделы по массе: ${c.candidates.join(', ')}</div>` : `<div class="muted">${esc(c.reason)}</div>`;
+    return `<tr><td><img src="data:image/png;base64,${c.img}"></td><td><b>${esc(c.label)}</b></td><td>${noteSelect(c)}${hint}</td>
+      <td><select data-id="${c.id}"><option value="confirmed" ${status[c.id] === 'confirmed' ? 'selected' : ''}>подтверждено</option><option value="prophetic" ${status[c.id] !== 'confirmed' ? 'selected' : ''}>гипотетическое</option></select></td>
+      <td>${covered(c.id) ? '<span class="ok">да</span>' : '<span class="bad">нет</span>'}</td></tr>`;
+  }).join('');
+}
+function update() { renderPresets(); renderPositions(); renderTiles(); renderCompounds(); }
+$('presets').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; current = +b.dataset.i; applyPreset(current); update(); });
+$('positions').addEventListener('change', e => { if (!e.target.dataset.k) return; e.target.checked ? sel.add(e.target.dataset.k) : sel.delete(e.target.dataset.k); current = -1; update(); });
+$('compounds').addEventListener('change', e => {
+  if (e.target.dataset.note) { const id = e.target.dataset.note; ASSIGN[id] = e.target.value; status[id] = e.target.value === '' ? 'prophetic' : 'confirmed'; update(); return; }
+  if (!e.target.dataset.id) return; status[e.target.dataset.id] = e.target.value; update(); });
+
+// ============================ СБОРКА ============================
+document.querySelectorAll('input[name=llm]').forEach(r => r.onchange = () => { $('keyRow').style.display = r.value !== 'none' && r.checked ? 'block' : 'none'; });
+$('buildBtn').onclick = async () => {
+  const llm = document.querySelector('input[name=llm]:checked').value;
+  $('buildBtn').disabled = true;
+  setMsg('buildMsg', 'info', '<span class="spin"></span>Собираю документ' + (llm !== 'none' ? ' (запросы к LLM могут занять несколько минут)' : '') + '…');
+  try {
+    const r = await fetch('/api/build', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: DATA.token, selection: buildSelection(), assignments: ASSIGN, use_llm: llm !== 'none', provider: llm, api_key: $('apiKey').value }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Ошибка сборки');
+    setMsg('buildMsg', 'info', 'Готово. Результат ниже.');
+    $('downloads').innerHTML = `<a class="mainlink" href="${j.downloads.docx}">Скачать проект заявки (DOCX)</a>
+      <a class="sec" href="${j.downloads.structures}">Структуры и формула (DOCX)</a><a class="sec" href="${j.downloads.report}">Отчёт (JSON)</a>`;
+    $('warnings').innerHTML = '<h3>Что проверить вручную</h3>' + (j.warnings.length ? j.warnings.map(w => `<div class="w ${esc(w.severity)}">${esc(w.message)}</div>`).join('') : '<div class="w review">Замечаний нет.</div>');
+    $('sections').innerHTML = '<h3 style="margin-top:14px">Текст заявки</h3>' + Object.entries(j.sections).map(([t, x], i) => `<details ${i < 2 ? 'open' : ''}><summary>${esc(t)}</summary><div class="sec-text">${esc(x)}</div></details>`).join('');
+    $('output').style.display = 'block'; $('output').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { setMsg('buildMsg', 'err', esc(e.message)); }
+  $('buildBtn').disabled = false;
+};
+</script>
+</body>
+</html>

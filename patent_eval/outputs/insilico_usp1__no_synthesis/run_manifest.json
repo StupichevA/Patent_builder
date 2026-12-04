@@ -1,0 +1,71 @@
+{
+  "case_files": [
+    "bio.docx",
+    "compounds.sdf"
+  ],
+  "n_structures_parsed": 15,
+  "compounds": [
+    {
+      "id": 1,
+      "confirmed": false
+    },
+    {
+      "id": 2,
+      "confirmed": false
+    },
+    {
+      "id": 3,
+      "confirmed": false
+    },
+    {
+      "id": 4,
+      "confirmed": false
+    },
+    {
+      "id": 5,
+      "confirmed": false
+    },
+    {
+      "id": 6,
+      "confirmed": false
+    },
+    {
+      "id": 7,
+      "confirmed": false
+    },
+    {
+      "id": 8,
+      "confirmed": false
+    },
+    {
+      "id": 9,
+      "confirmed": false
+    },
+    {
+      "id": 10,
+      "confirmed": false
+    },
+    {
+      "id": 11,
+      "confirmed": false
+    },
+    {
+      "id": 12,
+      "confirmed": false
+    },
+    {
+      "id": 13,
+      "confirmed": false
+    },
+    {
+      "id": 14,
+      "confirmed": false
+    },
+    {
+      "id": 15,
+      "confirmed": false
+    }
+  ],
+  "used_llm": false,
+  "elapsed_s": 1.06
+}

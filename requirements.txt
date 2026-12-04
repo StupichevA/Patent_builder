@@ -1,0 +1,5 @@
+python-docx>=1.1,<2
+openpyxl>=3.1,<4
+pypdf>=5,<7
+flask>=3,<4
+# RDKit для формулы Маркуша и рисунков: conda install -c conda-forge rdkit (или pip install rdkit)

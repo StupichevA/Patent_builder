@@ -1,0 +1,261 @@
+{
+  "variable_atoms": {
+    "X1": [
+      "C",
+      "N"
+    ],
+    "X2": [
+      "C",
+      "N"
+    ],
+    "X3": [
+      "C",
+      "N"
+    ],
+    "X4": [
+      "C",
+      "N"
+    ],
+    "X5": [
+      "C",
+      "N"
+    ],
+    "X6": [
+      "C",
+      "N"
+    ],
+    "X7": [
+      "C",
+      "N"
+    ],
+    "X8": [
+      "C",
+      "N"
+    ],
+    "X9": [
+      "C",
+      "N",
+      "O"
+    ],
+    "X10": [
+      "C",
+      "N"
+    ]
+  },
+  "positions": {
+    "R9": [
+      {
+        "text": "hydrogen",
+        "supported": false,
+        "examples": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ]
+      },
+      {
+        "text": "optionally substituted C1-6 heteroalkyl",
+        "supported": false,
+        "examples": [
+          7
+        ]
+      },
+      {
+        "text": "halo",
+        "supported": false,
+        "examples": []
+      },
+      {
+        "text": "-CN",
+        "supported": false,
+        "examples": []
+      },
+      {
+        "text": "-OR (R = optionally substituted C1-6 alkyl)",
+        "supported": false,
+        "examples": []
+      },
+      {
+        "text": "optionally substituted C1-6 alkyl",
+        "supported": false,
+        "examples": []
+      }
+    ],
+    "R10": [
+      {
+        "text": "hydrogen",
+        "supported": false,
+        "examples": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ]
+      },
+      {
+        "text": "optionally substituted C1-6 alkyl",
+        "supported": false,
+        "examples": [
+          7
+        ]
+      },
+      {
+        "text": "optionally substituted C1-6 heteroalkyl",
+        "supported": false,
+        "examples": [
+          8,
+          9
+        ]
+      },
+      {
+        "text": "halo",
+        "supported": false,
+        "examples": []
+      },
+      {
+        "text": "-CN",
+        "supported": false,
+        "examples": []
+      },
+      {
+        "text": "-OR (R = optionally substituted C1-6 alkyl)",
+        "supported": false,
+        "examples": []
+      }
+    ],
+    "R11": [
+      {
+        "text": "hydrogen",
+        "supported": false,
+        "examples": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          12,
+          13
+        ]
+      },
+      {
+        "text": "optionally substituted C1-6 alkyl",
+        "supported": false,
+        "examples": [
+          11,
+          14,
+          15
+        ]
+      },
+      {
+        "text": "halo",
+        "supported": false,
+        "examples": []
+      },
+      {
+        "text": "-CN",
+        "supported": false,
+        "examples": []
+      },
+      {
+        "text": "-OR (R = optionally substituted C1-6 alkyl)",
+        "supported": false,
+        "examples": []
+      }
+    ],
+    "R11'": [
+      {
+        "text": "hydrogen",
+        "supported": false,
+        "examples": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          12,
+          13,
+          15
+        ]
+      },
+      {
+        "text": "optionally substituted C1-6 alkyl",
+        "supported": false,
+        "examples": [
+          11,
+          14
+        ]
+      },
+      {
+        "text": "halo",
+        "supported": false,
+        "examples": []
+      },
+      {
+        "text": "-CN",
+        "supported": false,
+        "examples": []
+      },
+      {
+        "text": "-OR (R = optionally substituted C1-6 alkyl)",
+        "supported": false,
+        "examples": []
+      }
+    ]
+  },
+  "metrics": {
+    "coverage": 1,
+    "definitions": 22,
+    "supported_share": 1,
+    "breadth_log10": 0
+  },
+  "risk": {
+    "score": 0,
+    "band": "н/д"
+  },
+  "compound_status": {
+    "1": "prophetic",
+    "2": "prophetic",
+    "3": "prophetic",
+    "4": "prophetic",
+    "5": "prophetic",
+    "6": "prophetic",
+    "7": "prophetic",
+    "8": "prophetic",
+    "9": "prophetic",
+    "10": "prophetic",
+    "11": "prophetic",
+    "12": "prophetic",
+    "13": "prophetic",
+    "14": "prophetic",
+    "15": "prophetic"
+  }
+}

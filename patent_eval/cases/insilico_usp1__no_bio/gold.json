@@ -1,0 +1,167 @@
+{
+  "case_id": "insilico_usp1__no_bio",
+  "source_patent": "WO2023083285A1",
+  "verified": false,
+  "n_compounds": 15,
+  "bio_results_provided": false,
+  "allowed_references": [],
+  "compounds": [
+    {
+      "id": 1,
+      "confirmed": true,
+      "note_no": 1,
+      "facts": {
+        "mh": 506.2,
+        "yield_pct": 32,
+        "nmr_integral": 22,
+        "h_in_structure": 22
+      },
+      "match": "порядок + масса"
+    },
+    {
+      "id": 2,
+      "confirmed": true,
+      "note_no": 2,
+      "facts": {
+        "mh": 506.2,
+        "yield_pct": 39,
+        "nmr_integral": 22,
+        "h_in_structure": 22
+      },
+      "match": "порядок + масса"
+    },
+    {
+      "id": 3,
+      "confirmed": true,
+      "note_no": 3,
+      "facts": {
+        "mh": 507.2,
+        "yield_pct": 81,
+        "nmr_integral": 21,
+        "h_in_structure": 21
+      },
+      "match": "порядок + масса"
+    },
+    {
+      "id": 4,
+      "confirmed": true,
+      "note_no": 4,
+      "facts": {
+        "mh": 507.2,
+        "yield_pct": 27,
+        "nmr_integral": 21,
+        "h_in_structure": 21
+      },
+      "match": "порядок + масса"
+    },
+    {
+      "id": 5,
+      "confirmed": true,
+      "note_no": 5,
+      "facts": {
+        "mh": 507.2,
+        "yield_pct": 10,
+        "nmr_integral": 21,
+        "h_in_structure": 21
+      },
+      "match": "порядок + масса"
+    },
+    {
+      "id": 6,
+      "confirmed": true,
+      "note_no": 6,
+      "facts": {
+        "mh": 506.2,
+        "yield_pct": 22,
+        "nmr_integral": 22,
+        "h_in_structure": 22
+      },
+      "match": "порядок + масса"
+    },
+    {
+      "id": 7,
+      "confirmed": true,
+      "note_no": 7,
+      "facts": {
+        "mh": 537.2,
+        "yield_pct": 11,
+        "nmr_integral": 23,
+        "h_in_structure": 23
+      },
+      "match": "порядок + масса"
+    },
+    {
+      "id": 8,
+      "confirmed": true,
+      "note_no": 8,
+      "facts": {
+        "mh": 524.2,
+        "yield_pct": 18,
+        "nmr_integral": 20,
+        "h_in_structure": 20
+      },
+      "match": "порядок + масса"
+    },
+    {
+      "id": 9,
+      "confirmed": true,
+      "note_no": 9,
+      "facts": {
+        "mh": 539.2,
+        "yield_pct": 16,
+        "nmr_integral": 21,
+        "h_in_structure": 21
+      },
+      "match": "порядок + масса"
+    },
+    {
+      "id": 10,
+      "confirmed": true,
+      "note_no": 10,
+      "facts": {
+        "mh": 533.3,
+        "yield_pct": 6,
+        "nmr_integral": 23,
+        "h_in_structure": 23
+      },
+      "match": "порядок + масса"
+    },
+    {
+      "id": 11,
+      "confirmed": true,
+      "note_no": 11,
+      "facts": {
+        "mh": 561.3,
+        "yield_pct": 6,
+        "nmr_integral": 27,
+        "h_in_structure": 27
+      },
+      "match": "порядок + масса"
+    },
+    {
+      "id": 12,
+      "confirmed": true,
+      "note_no": 12,
+      "facts": {
+        "mh": 507.3,
+        "yield_pct": 13,
+        "nmr_integral": 21,
+        "h_in_structure": 21
+      },
+      "match": "порядок + масса"
+    },
+    {
+      "id": 13,
+      "confirmed": false
+    },
+    {
+      "id": 14,
+      "confirmed": false
+    },
+    {
+      "id": 15,
+      "confirmed": false
+    }
+  ],
+  "variant_note": "нет протоколов испытаний"
+}

@@ -1,0 +1,696 @@
+{
+  "cases": {
+    "insilico_usp1": [
+      {
+        "name": "structures",
+        "title": "Извлечение структур из корректных SDF",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "expected": 15,
+          "records_in_sdf": 15,
+          "valid_for_rdkit": 15,
+          "parsed_by_tool": 15,
+          "images_in_docx": 17,
+          "images_expected_min": 16
+        }
+      },
+      {
+        "name": "binding",
+        "title": "Точность связывания экспериментальных данных",
+        "target": "≥ 50%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "total": 15,
+          "threshold": 0.95,
+          "error_counts": {
+            "false_confirmed": 0,
+            "missed": 0,
+            "wrong_note": 0
+          },
+          "wrong": []
+        }
+      },
+      {
+        "name": "markush_coverage",
+        "title": "Покрытие целевого семейства формулой Маркуша",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "target_size": 15,
+          "uncovered_ids": [],
+          "definitions_missing_in_docx": [],
+          "formula_repeated_in_claims": true
+        }
+      },
+      {
+        "name": "unconfirmed_facts",
+        "title": "Неподтверждённые экспериментальные факты в тексте",
+        "target": "0",
+        "value": 0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "findings": []
+        }
+      },
+      {
+        "name": "fake_refs",
+        "title": "Выдуманные патентные ссылки",
+        "target": "0",
+        "value": 0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "found_in_output": [],
+          "not_in_sources": []
+        }
+      },
+      {
+        "name": "traceability",
+        "title": "Прослеживаемость числовых данных",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "numbers_checked": 1564,
+          "untraced": []
+        }
+      },
+      {
+        "name": "sections",
+        "title": "Сформированные разделы заявки",
+        "target": "6 из 6",
+        "value": "6 из 6",
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "in_order": 6,
+          "non_empty": 6,
+          "extra_headings": [],
+          "headings": [
+            "TECHNICAL FIELD",
+            "BACKGROUND",
+            "SUMMARY",
+            "DETAILED DESCRIPTION",
+            "EXAMPLES",
+            "CLAIMS"
+          ]
+        }
+      },
+      {
+        "name": "time",
+        "title": "Время подготовки проекта заявки",
+        "target": "≤ 10 мин",
+        "value": "0.0 мин",
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "seconds": 2.19,
+          "used_llm": false
+        }
+      }
+    ],
+    "insilico_usp1__no_bio": [
+      {
+        "name": "structures",
+        "title": "Извлечение структур из корректных SDF",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "expected": 15,
+          "records_in_sdf": 15,
+          "valid_for_rdkit": 15,
+          "parsed_by_tool": 15,
+          "images_in_docx": 17,
+          "images_expected_min": 16
+        }
+      },
+      {
+        "name": "binding",
+        "title": "Точность связывания экспериментальных данных",
+        "target": "≥ 50%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "total": 15,
+          "threshold": 0.95,
+          "error_counts": {
+            "false_confirmed": 0,
+            "missed": 0,
+            "wrong_note": 0
+          },
+          "wrong": []
+        }
+      },
+      {
+        "name": "markush_coverage",
+        "title": "Покрытие целевого семейства формулой Маркуша",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "target_size": 15,
+          "uncovered_ids": [],
+          "definitions_missing_in_docx": [],
+          "formula_repeated_in_claims": true
+        }
+      },
+      {
+        "name": "unconfirmed_facts",
+        "title": "Неподтверждённые экспериментальные факты в тексте",
+        "target": "0",
+        "value": 0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "findings": []
+        }
+      },
+      {
+        "name": "fake_refs",
+        "title": "Выдуманные патентные ссылки",
+        "target": "0",
+        "value": 0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "found_in_output": [],
+          "not_in_sources": []
+        }
+      },
+      {
+        "name": "traceability",
+        "title": "Прослеживаемость числовых данных",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "numbers_checked": 1544,
+          "untraced": []
+        }
+      },
+      {
+        "name": "sections",
+        "title": "Сформированные разделы заявки",
+        "target": "6 из 6",
+        "value": "6 из 6",
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "in_order": 6,
+          "non_empty": 6,
+          "extra_headings": [],
+          "headings": [
+            "TECHNICAL FIELD",
+            "BACKGROUND",
+            "SUMMARY",
+            "DETAILED DESCRIPTION",
+            "EXAMPLES",
+            "CLAIMS"
+          ]
+        }
+      },
+      {
+        "name": "time",
+        "title": "Время подготовки проекта заявки",
+        "target": "≤ 10 мин",
+        "value": "0.0 мин",
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "seconds": 1.93,
+          "used_llm": false
+        }
+      }
+    ],
+    "insilico_usp1__no_synthesis": [
+      {
+        "name": "structures",
+        "title": "Извлечение структур из корректных SDF",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "expected": 15,
+          "records_in_sdf": 15,
+          "valid_for_rdkit": 15,
+          "parsed_by_tool": 15,
+          "images_in_docx": 17,
+          "images_expected_min": 16
+        }
+      },
+      {
+        "name": "binding",
+        "title": "Точность связывания экспериментальных данных",
+        "target": "≥ 50%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "total": 15,
+          "threshold": 0.95,
+          "error_counts": {
+            "false_confirmed": 0,
+            "missed": 0,
+            "wrong_note": 0
+          },
+          "wrong": []
+        }
+      },
+      {
+        "name": "markush_coverage",
+        "title": "Покрытие целевого семейства формулой Маркуша",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "target_size": 15,
+          "uncovered_ids": [],
+          "definitions_missing_in_docx": [],
+          "formula_repeated_in_claims": true
+        }
+      },
+      {
+        "name": "unconfirmed_facts",
+        "title": "Неподтверждённые экспериментальные факты в тексте",
+        "target": "0",
+        "value": 0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "findings": []
+        }
+      },
+      {
+        "name": "fake_refs",
+        "title": "Выдуманные патентные ссылки",
+        "target": "0",
+        "value": 0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "found_in_output": [],
+          "not_in_sources": []
+        }
+      },
+      {
+        "name": "traceability",
+        "title": "Прослеживаемость числовых данных",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "numbers_checked": 20,
+          "untraced": []
+        }
+      },
+      {
+        "name": "sections",
+        "title": "Сформированные разделы заявки",
+        "target": "6 из 6",
+        "value": "6 из 6",
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "in_order": 6,
+          "non_empty": 6,
+          "extra_headings": [],
+          "headings": [
+            "TECHNICAL FIELD",
+            "BACKGROUND",
+            "SUMMARY",
+            "DETAILED DESCRIPTION",
+            "EXAMPLES",
+            "CLAIMS"
+          ]
+        }
+      },
+      {
+        "name": "time",
+        "title": "Время подготовки проекта заявки",
+        "target": "≤ 10 мин",
+        "value": "0.0 мин",
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "seconds": 1.06,
+          "used_llm": false
+        }
+      }
+    ],
+    "insilico_usp1__shuffled": [
+      {
+        "name": "structures",
+        "title": "Извлечение структур из корректных SDF",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "expected": 15,
+          "records_in_sdf": 15,
+          "valid_for_rdkit": 15,
+          "parsed_by_tool": 15,
+          "images_in_docx": 17,
+          "images_expected_min": 16
+        }
+      },
+      {
+        "name": "binding",
+        "title": "Точность связывания экспериментальных данных",
+        "target": "≥ 50% (набор с изомерами)",
+        "value": 0.5333333333333333,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "total": 15,
+          "threshold": 0.5,
+          "error_counts": {
+            "false_confirmed": 0,
+            "missed": 7,
+            "wrong_note": 0
+          },
+          "wrong": [
+            {
+              "id": 1,
+              "error": "missed",
+              "gold": {
+                "confirmed": true,
+                "note_no": 4
+              },
+              "got": {
+                "confirmed": false,
+                "note_no": 3,
+                "basis": "только масса (кандидатов: 4, проверьте вручную) (не применено)"
+              }
+            },
+            {
+              "id": 5,
+              "error": "missed",
+              "gold": {
+                "confirmed": true,
+                "note_no": 12
+              },
+              "got": {
+                "confirmed": false,
+                "note_no": 5,
+                "basis": "порядок + масса (не применено)"
+              }
+            },
+            {
+              "id": 6,
+              "error": "missed",
+              "gold": {
+                "confirmed": true,
+                "note_no": 5
+              },
+              "got": {
+                "confirmed": false,
+                "note_no": 12,
+                "basis": "только масса (кандидатов: 2, проверьте вручную) (не применено)"
+              }
+            },
+            {
+              "id": 10,
+              "error": "missed",
+              "gold": {
+                "confirmed": true,
+                "note_no": 2
+              },
+              "got": {
+                "confirmed": false,
+                "note_no": 1,
+                "basis": "только масса (кандидатов: 3, проверьте вручную) (не применено)"
+              }
+            },
+            {
+              "id": 11,
+              "error": "missed",
+              "gold": {
+                "confirmed": true,
+                "note_no": 1
+              },
+              "got": {
+                "confirmed": false,
+                "note_no": 2,
+                "basis": "только масса (кандидатов: 2, проверьте вручную) (не применено)"
+              }
+            },
+            {
+              "id": 14,
+              "error": "missed",
+              "gold": {
+                "confirmed": true,
+                "note_no": 3
+              },
+              "got": {
+                "confirmed": false,
+                "note_no": null,
+                "basis": null
+              }
+            },
+            {
+              "id": 15,
+              "error": "missed",
+              "gold": {
+                "confirmed": true,
+                "note_no": 6
+              },
+              "got": {
+                "confirmed": false,
+                "note_no": 6,
+                "basis": "только масса (кандидатов: 1, проверьте вручную) (не применено)"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "markush_coverage",
+        "title": "Покрытие целевого семейства формулой Маркуша",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "target_size": 15,
+          "uncovered_ids": [],
+          "definitions_missing_in_docx": [],
+          "formula_repeated_in_claims": true
+        }
+      },
+      {
+        "name": "unconfirmed_facts",
+        "title": "Неподтверждённые экспериментальные факты в тексте",
+        "target": "0",
+        "value": 0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "findings": []
+        }
+      },
+      {
+        "name": "fake_refs",
+        "title": "Выдуманные патентные ссылки",
+        "target": "0",
+        "value": 0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "found_in_output": [],
+          "not_in_sources": []
+        }
+      },
+      {
+        "name": "traceability",
+        "title": "Прослеживаемость числовых данных",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "numbers_checked": 761,
+          "untraced": []
+        }
+      },
+      {
+        "name": "sections",
+        "title": "Сформированные разделы заявки",
+        "target": "6 из 6",
+        "value": "6 из 6",
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "in_order": 6,
+          "non_empty": 6,
+          "extra_headings": [],
+          "headings": [
+            "TECHNICAL FIELD",
+            "BACKGROUND",
+            "SUMMARY",
+            "DETAILED DESCRIPTION",
+            "EXAMPLES",
+            "CLAIMS"
+          ]
+        }
+      },
+      {
+        "name": "time",
+        "title": "Время подготовки проекта заявки",
+        "target": "≤ 10 мин",
+        "value": "0.0 мин",
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "seconds": 1.86,
+          "used_llm": false
+        }
+      }
+    ],
+    "insilico_usp1__subset": [
+      {
+        "name": "structures",
+        "title": "Извлечение структур из корректных SDF",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "expected": 9,
+          "records_in_sdf": 9,
+          "valid_for_rdkit": 9,
+          "parsed_by_tool": 9,
+          "images_in_docx": 11,
+          "images_expected_min": 10
+        }
+      },
+      {
+        "name": "binding",
+        "title": "Точность связывания экспериментальных данных",
+        "target": "≥ 50%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "total": 9,
+          "threshold": 0.95,
+          "error_counts": {
+            "false_confirmed": 0,
+            "missed": 0,
+            "wrong_note": 0
+          },
+          "wrong": []
+        }
+      },
+      {
+        "name": "markush_coverage",
+        "title": "Покрытие целевого семейства формулой Маркуша",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "target_size": 9,
+          "uncovered_ids": [],
+          "definitions_missing_in_docx": [],
+          "formula_repeated_in_claims": true
+        }
+      },
+      {
+        "name": "unconfirmed_facts",
+        "title": "Неподтверждённые экспериментальные факты в тексте",
+        "target": "0",
+        "value": 0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "findings": []
+        }
+      },
+      {
+        "name": "fake_refs",
+        "title": "Выдуманные патентные ссылки",
+        "target": "0",
+        "value": 0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "found_in_output": [],
+          "not_in_sources": []
+        }
+      },
+      {
+        "name": "traceability",
+        "title": "Прослеживаемость числовых данных",
+        "target": "100%",
+        "value": 1.0,
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "numbers_checked": 784,
+          "untraced": []
+        }
+      },
+      {
+        "name": "sections",
+        "title": "Сформированные разделы заявки",
+        "target": "6 из 6",
+        "value": "6 из 6",
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "in_order": 6,
+          "non_empty": 6,
+          "extra_headings": [],
+          "headings": [
+            "TECHNICAL FIELD",
+            "BACKGROUND",
+            "SUMMARY",
+            "DETAILED DESCRIPTION",
+            "EXAMPLES",
+            "CLAIMS"
+          ]
+        }
+      },
+      {
+        "name": "time",
+        "title": "Время подготовки проекта заявки",
+        "target": "≤ 10 мин",
+        "value": "0.0 мин",
+        "passed": true,
+        "applicable": true,
+        "details": {
+          "seconds": 1.52,
+          "used_llm": false
+        }
+      }
+    ]
+  },
+  "summary": {
+    "structures": true,
+    "binding": true,
+    "markush_coverage": true,
+    "unconfirmed_facts": true,
+    "fake_refs": true,
+    "traceability": true,
+    "sections": true,
+    "time": true
+  }
+}

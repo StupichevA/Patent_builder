@@ -1,0 +1,132 @@
+{
+  "case_files": [
+    "bio.docx",
+    "synthesis.docx",
+    "compounds.sdf"
+  ],
+  "n_structures_parsed": 15,
+  "compounds": [
+    {
+      "id": 1,
+      "confirmed": true,
+      "note_no": 1,
+      "basis": "порядок + масса",
+      "final_lcms": 506.2,
+      "yield_pct": 32,
+      "nmr_integral": 22
+    },
+    {
+      "id": 2,
+      "confirmed": true,
+      "note_no": 2,
+      "basis": "порядок + масса",
+      "final_lcms": 506.2,
+      "yield_pct": 39,
+      "nmr_integral": 22
+    },
+    {
+      "id": 3,
+      "confirmed": true,
+      "note_no": 3,
+      "basis": "порядок + масса",
+      "final_lcms": 507.2,
+      "yield_pct": 81,
+      "nmr_integral": 21
+    },
+    {
+      "id": 4,
+      "confirmed": true,
+      "note_no": 4,
+      "basis": "порядок + масса",
+      "final_lcms": 507.2,
+      "yield_pct": 27,
+      "nmr_integral": 21
+    },
+    {
+      "id": 5,
+      "confirmed": true,
+      "note_no": 5,
+      "basis": "порядок + масса",
+      "final_lcms": 507.2,
+      "yield_pct": 10,
+      "nmr_integral": 21
+    },
+    {
+      "id": 6,
+      "confirmed": true,
+      "note_no": 6,
+      "basis": "порядок + масса",
+      "final_lcms": 506.2,
+      "yield_pct": 22,
+      "nmr_integral": 22
+    },
+    {
+      "id": 7,
+      "confirmed": true,
+      "note_no": 7,
+      "basis": "порядок + масса",
+      "final_lcms": 537.2,
+      "yield_pct": 11,
+      "nmr_integral": 23
+    },
+    {
+      "id": 8,
+      "confirmed": true,
+      "note_no": 8,
+      "basis": "порядок + масса",
+      "final_lcms": 524.2,
+      "yield_pct": 18,
+      "nmr_integral": 20
+    },
+    {
+      "id": 9,
+      "confirmed": true,
+      "note_no": 9,
+      "basis": "порядок + масса",
+      "final_lcms": 539.2,
+      "yield_pct": 16,
+      "nmr_integral": 21
+    },
+    {
+      "id": 10,
+      "confirmed": true,
+      "note_no": 10,
+      "basis": "порядок + масса",
+      "final_lcms": 533.3,
+      "yield_pct": 6,
+      "nmr_integral": 23
+    },
+    {
+      "id": 11,
+      "confirmed": true,
+      "note_no": 11,
+      "basis": "порядок + масса",
+      "final_lcms": 561.3,
+      "yield_pct": 6,
+      "nmr_integral": 27
+    },
+    {
+      "id": 12,
+      "confirmed": true,
+      "note_no": 12,
+      "basis": "порядок + масса",
+      "final_lcms": 507.3,
+      "yield_pct": 13,
+      "nmr_integral": 21
+    },
+    {
+      "id": 13,
+      "confirmed": false
+    },
+    {
+      "id": 14,
+      "confirmed": false
+    },
+    {
+      "id": 15,
+      "confirmed": false
+    }
+  ],
+  "used_llm": false,
+  "elapsed_s": 2.19
+}
