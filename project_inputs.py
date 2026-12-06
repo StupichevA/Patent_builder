@@ -24,7 +24,7 @@ def _paragraphs(path: Path) -> list[tuple[str, str]]:
     return [(p.style.name, p.text.strip()) for p in d.paragraphs if p.text.strip()]
 
 
-def classify_docx(path: Path, codes: set[str]) -> dict[str, Any]:
+def classify_docx(path: Path, codes: set[str], cfg=None) -> dict[str, Any]:
     """kind: compound_note | lcms | herg | pk | instructions | unknown."""
     try:
         paras = _paragraphs(path)
@@ -42,6 +42,9 @@ def classify_docx(path: Path, codes: set[str]) -> dict[str, Any]:
         return {"kind": "herg", "title": title}
     if re.search(r"\bpk\b", low):
         return {"kind": "pk", "title": title}
+    for spec in (cfg.assays if cfg else []):  # методика теста активности: по ключевым словам из настроек заявки
+        if any(k in low for k in spec.keywords):
+            return {"kind": spec.key, "title": title}
     if "руководител" in low or "по заявке" in low:
         return {"kind": "instructions", "title": title}
     return {"kind": "unknown", "title": title}

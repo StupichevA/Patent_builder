@@ -93,11 +93,14 @@ class ProjectInputsTest(unittest.TestCase):
                                                    "Результаты": [("Код образца", "IC50, nM"), ("ISM0001", 50), ("ISM0002", 50.01), ("ISM0099", 5)]})
         herg = self.write_xlsx("hERG_результаты.xlsx", {"hERG": [("Образец", "IC50, мкМ"), ("ISM0001", 9.9), ("Ref-A", 3.4), ("ISM0002", None)]})
         pk = self.write_xlsx("PK_результаты.xlsx", {"PK": [("Образец", "Введение", "Cmax, нг/мл"), ("ISM0002", "PO", 968)]})
-        assays = [ar.load_assay_file(p) for p in (usp, herg, pk)]
+        import case_config as cc
+        cfg = cc.load_config(Path(__file__).resolve().parent.parent / "examples" / "case_config_usp1.json")
+        assays = [ar.load_assay_file(p, cfg) for p in (usp, herg, pk)]
         self.assertEqual([a["kind"] for a in assays], ["usp1", "herg", "pk"])
         self.assertEqual(assays[0]["protocol"], ["Белок: USP1/UAF1"])  # служебная строка «Данные» не попала
         res = ar.resolve_codes(ar.merge_assays(assays), {"ISM0001": 1, "ISM0002": 2})
-        t = ar.build_tables(res, 2)
+        t = ar.build_tables(res, 2, cfg)
+        self.assertEqual(t["header"][1], "USP1/UAF1 enzymatic assay IC50 category")
         self.assertEqual(t["rows"], [["1", "A", "<10"], ["2", "B", "—"]])
         self.assertEqual(t["ctrl_rows"], [["Ref-A", "—", "3.4"]])
         self.assertEqual(t["pk_rows"], [["2", "PO", "968"]])
@@ -117,3 +120,92 @@ class ProjectInputsTest(unittest.TestCase):
         self.assertIn("General Methods: LC-MS", ex["general"])
         self.assertIn("hERG assay", ex["bio"])
         self.assertTrue(ex["text"].index("General Methods") < ex["text"].index("Example 1"))
+
+
+class UniversalityTest(unittest.TestCase):
+    """Код не должен знать про конкретную мишень: другая мишень, другие тесты и пороги."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = Path(tempfile.mkdtemp())
+
+    def xlsx(self, name, rows):
+        wb = Workbook()
+        ws = wb.active
+        for r in rows:
+            ws.append(r)
+        wb.save(str(self.dir / name))
+        return self.dir / name
+
+    def test_other_target_no_usp1_leak(self):
+        import case_config as cc
+        cfg = cc.parse_config({"title": "KINASE X INHIBITORS", "target": {"name": "kinase X", "short": "KX"},
+                               "disease": {"name": "psoriasis"}, "assays": [], "ic50_categories": {"A": 10, "B": 100, "C": 1000},
+                               "herg_intervals_uM": [5, 30]})
+        sec = pb.deterministic_sections([], [pb.CompoundRecord(patent_id=1, synthesis=["x"])], cfg)
+        text = " ".join(sec.values())
+        self.assertNotIn("USP1", text)
+        self.assertNotIn("ubiquitin", text.lower())
+        self.assertNotIn("cancer", text.lower())
+        self.assertIn("kinase X (KX)", text)
+        self.assertIn("treating psoriasis", sec["CLAIMS"])
+        t = ar.bin_ic50(10, cfg), ar.bin_ic50(100.5, cfg), ar.bin_ic50(2000, cfg)
+        self.assertEqual([x[0] for x in t], ["A", "C", "—"])
+        self.assertEqual([ar.bin_herg(v, cfg)[0] for v in (4, 5, 30, 31)], ["<5", "5–30", "5–30", ">30"])
+
+    def test_no_config_neutral_text(self):
+        sec = pb.deterministic_sections([], [pb.CompoundRecord(patent_id=1)], None)
+        text = " ".join(sec.values())
+        for word in ("USP1", "ubiquitin", "cancer", "DNA repair"):
+            self.assertNotIn(word, text)
+        self.assertEqual(sec["CLAIMS"].count("\n"), 2)  # только пункты 1-3: о применении нет мишени
+
+    def test_generic_assay_from_file(self):
+        f = self.xlsx("Kinase_X_biochem.xlsx", [("Образец", "IC50, nM"), ("C001", 7)])
+        a = ar.load_assay_file(f)
+        self.assertEqual(a["kind"], "kinase_x_biochem")
+        res = ar.resolve_codes(ar.merge_assays([a]), {"C001": 1})
+        t = ar.build_tables(res, 1)
+        self.assertEqual(t["rows"], [["1", "A"]])
+        self.assertIn("Kinase X biochem", t["header"][1])
+
+    def test_bad_config(self):
+        import case_config as cc
+        with self.assertRaises(ValueError):
+            cc.parse_config({"ic50_categories": {"A": 100, "B": 10, "C": 1}})
+
+
+class InferConfigTest(unittest.TestCase):
+    class Fake:
+        def __init__(self, answer):
+            self.answer = answer
+            self.model = "fake"
+
+        def generate(self, system, prompt):
+            return self.answer
+
+    def run_infer(self, answer, texts):
+        return pb.infer_case_config(self.Fake(answer), texts)
+
+    def test_grounded_target_accepted_ungrounded_disease_rejected(self):
+        ans = '{"target_name": "kinase X", "target_short": "KX", "action": "inhibitor", "disease": "psoriasis", "disease_detail": ""}'
+        cfg, notes = self.run_infer(ans, ["Assay: recombinant kinase X (KX), ATP 10 uM, 30 min."])
+        self.assertEqual(cfg.target, "kinase X (KX)")
+        self.assertEqual(cfg.disease, "")  # в тексте нет слова psoriasis: выдумка отброшена
+        self.assertIn("KX", cfg.title)
+        sec = pb.deterministic_sections([], [pb.CompoundRecord(patent_id=1)], cfg)
+        self.assertNotIn("psoriasis", " ".join(sec.values()))
+        self.assertTrue(all(n["severity"] == "review" for n in notes) and len(notes) == 2)
+
+    def test_invented_target_rejected(self):
+        ans = '{"target_name": "BRAF", "target_short": "", "action": "inhibitor", "disease": "melanoma"}'
+        cfg, notes = self.run_infer(ans, ["Cell proliferation assay, 72 h."])
+        self.assertEqual(cfg.target, "")
+        self.assertNotIn("BRAF", pb.deterministic_sections([], [pb.CompoundRecord(patent_id=1)], cfg)["CLAIMS"])
+
+    def test_bad_json_and_no_client(self):
+        cfg, notes = self.run_infer("not json", ["x"])
+        self.assertEqual(cfg.target, "")
+        self.assertTrue(notes)
+        cfg, notes = pb.infer_case_config(None, ["x"])
+        self.assertEqual(notes, [])

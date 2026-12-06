@@ -30,6 +30,20 @@ def evaluate(cases_dir, outputs_dir, report_dir):
     return js
 
 
+def lint(a):
+    from . import docxio, quality
+    doc = docxio.read_output(a.docx)
+    case = {"dir": ".", "id": Path(a.docx).stem, "sdf": a.sdf, "gold": {"n_compounds": a.n} if a.n else {}}
+    bad = 0
+    for fn in quality.DOC_METRICS:
+        r = fn(case, {"doc": doc})
+        print(f"{'OK ' if r['passed'] else 'ERR'} {r['title']}: {r['value']}")
+        for d in r["details"].get("defects", r["details"].get("hits", []))[:12]:
+            print("     -", d.get("type", d.get("code")), "|", d.get("context"))
+        bad += 0 if r["passed"] else 1
+    return 1 if bad else 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="patent_eval", description="Оценка качества инструмента сборки патентных заявок")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -43,9 +57,15 @@ def main(argv=None):
     rn.add_argument("--outputs", default="outputs")
     rn.add_argument("--report", default="report")
     rn.add_argument("--preset", default="broad", choices=["narrow", "medium", "broad"], help="уровень формулы Маркуша для прогона")
-    rn.add_argument("--llm", default="none", choices=["none", "groq", "gemini"])
+    rn.add_argument("--llm", default="none", choices=["none", "groq", "openai", "gemini"])
     rn.add_argument("--api-key", default="")
+    ln = sub.add_parser("lint", help="проверить один DOCX без эталона: чистота, коды, формула, определения, раскрытие данных")
+    ln.add_argument("docx")
+    ln.add_argument("--sdf", help="SDF проекта (нужен, чтобы искать утечки внутренних кодов по заголовкам записей)")
+    ln.add_argument("--n", type=int, help="ожидаемое число соединений")
     a = ap.parse_args(argv)
+    if a.cmd == "lint":
+        sys.exit(lint(a))
     if a.cmd == "run":
         from adapters import patent_builder
         for cdir in find_cases(a.cases):

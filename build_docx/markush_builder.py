@@ -362,11 +362,10 @@ def build(mols, min_support):
             bridges_all[pos].append((mid, smi))
 
     slot_keys = sorted({k for s in per_mol.values() for k in s})
-    positions = []   # точки вариации в порядке ядра
     var_atoms = {ci for ci, e in elems.items() if len(e) > 1}
-    for ci in sorted(var_atoms | {k[0] for k in slot_keys}):
-        positions.append(ci)
-    label_idx = {ci: i + 1 for i, ci in enumerate(positions)}
+    # R нумеруются подряд (R1, R2, ...) только по позициям, где есть заместитель; X (переменные атомы) - отдельно, тоже подряд
+    r_positions = sorted({k[0] for k in slot_keys})
+    label_idx = {ci: i + 1 for i, ci in enumerate(r_positions)}
 
     stats = {}  # slot -> {smiles: set(ids)}
     for key in slot_keys:
@@ -404,14 +403,20 @@ def evaluate(level_defs, mols, per_mol, slot_keys):
     }
 
 
+def x_labels(var_atoms):
+    """Номера переменных атомов: X1, X2, ... подряд, независимо от нумерации R."""
+    return {ci: i + 1 for i, ci in enumerate(sorted(var_atoms))}
+
+
 def render_text(level, level_defs, elems, var_atoms, label_idx, slot_keys, ids):
     lines = []
+    xl = x_labels(var_atoms)
     for ci in sorted(var_atoms):
-        n = label_idx[ci]
+        n = xl[ci]
         els = sorted(elems[ci], key=lambda e: (e != "N", e))
         has_r = any(k[0] == ci for k in slot_keys)
         if set(els) == {"C", "N"} and has_r:
-            lines.append(f"X{n} is N or CR{n};")
+            lines.append(f"X{n} is N or CR{label_idx[ci]};")
         else:
             lines.append(f"X{n} is {' or '.join(els)};")
     for key in slot_keys:
@@ -433,11 +438,12 @@ def draw_core(core, var_atoms, label_idx, slot_keys, path):
     try:
         c = Chem.Mol(core)
         c.UpdatePropertyCache(False)
-        for ci in label_idx:
+        xl = x_labels(var_atoms)
+        for ci in sorted(set(label_idx) | set(var_atoms)):
             note = []
             if ci in var_atoms:
-                note.append(f"X{label_idx[ci]}")
-            if any(k[0] == ci for k in slot_keys):
+                note.append(f"X{xl[ci]}")
+            if ci in label_idx:
                 note.append(f"R{label_idx[ci]}")
             c.GetAtomWithIdx(ci).SetProp("atomNote", "/".join(note))
         AllChem.Compute2DCoords(c)
@@ -467,11 +473,11 @@ def compute_json(mols, min_support=2, ids=None):
         "reference": {"sdf_index": mols[0][0], "core_to_atom": list(matches[mols[0][0]])},
         "core_labels": {
             str(ci): {
-                "x": label_idx[ci] if ci in var_atoms else None,
+                "x": x_labels(var_atoms).get(ci),
                 "r": [lab(k) for k in slot_keys if k[0] == ci],
-            } for ci in label_idx
+            } for ci in sorted(set(label_idx) | set(var_atoms))
         },
-        "variable_atoms": {f"X{label_idx[c]}": sorted(elems[c]) for c in sorted(var_atoms)},
+        "variable_atoms": {f"X{x_labels(var_atoms)[c]}": sorted(elems[c]) for c in sorted(var_atoms)},
         "levels": {
             lv: {
                 "metrics": {k: v for k, v in mt.items() if k != "uncovered"},
@@ -536,11 +542,11 @@ def main():
             "reference": {"sdf_index": mols[0][0], "core_to_atom": list(matches[mols[0][0]])},
             "core_labels": {
                 str(ci): {
-                    "x": label_idx[ci] if ci in var_atoms else None,
+                    "x": x_labels(var_atoms).get(ci),
                     "r": [f"R{label_idx[k[0]]}{chr(39) * k[1]}" for k in slot_keys if k[0] == ci],
-                } for ci in label_idx
+                } for ci in sorted(set(label_idx) | set(var_atoms))
             },
-            "variable_atoms": {f"X{label_idx[c]}": sorted(elems[c]) for c in sorted(var_atoms)},
+            "variable_atoms": {f"X{x_labels(var_atoms)[c]}": sorted(elems[c]) for c in sorted(var_atoms)},
             "levels": {
                 lv: {
                     "metrics": {k: v for k, v in mt.items() if k != "uncovered"},

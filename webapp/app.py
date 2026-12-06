@@ -36,6 +36,7 @@ sys.path.insert(0, str(ROOT / "build_docx"))
 from flask import Flask, abort, jsonify, request, send_from_directory  # noqa: E402
 
 import activity_results as ar  # noqa: E402
+import case_config as cc  # noqa: E402
 import project_inputs as pi  # noqa: E402
 import patent_builder as pb  # noqa: E402
 
@@ -67,7 +68,7 @@ def safe_name(name):
     return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name) or "file"
 
 
-ALLOWED = {".docx", ".pdf", ".xlsx", ".xlsm", ".csv", ".tsv", ".sdf", ".mol", ".txt", ".md"}
+ALLOWED = {".docx", ".pdf", ".xlsx", ".xlsm", ".csv", ".tsv", ".sdf", ".mol", ".txt", ".md", ".json"}
 
 
 def pick_sdf(paths, notes, wd=None):
@@ -141,6 +142,17 @@ def analyze():
         sdf = pick_sdf(paths, notes, wd)
         if sdf is None:
             return jsonify(error="Нужен хотя бы один файл со структурами соединений (SDF или MOL)."), 400
+        cfg_path = cc.find_config(paths)
+        try:
+            cfg = cc.load_config(cfg_path)
+        except Exception as exc:
+            return jsonify(error=f"Файл {cc.CONFIG_NAME} не прочитан: {exc}"), 400
+        if cfg_path:
+            notes.append(f"Параметры заявки взяты из {cfg_path.name}: " + (f"мишень {cfg.target}" if cfg.target else "мишень не указана") + ".")
+        else:
+            notes.append(f"Файл {cc.CONFIG_NAME} не найден: мишень и заболевание в тексте заявки не упоминаются, пункты формулы о применении не создаются. "
+                         "Чтобы они появились, добавьте этот файл к материалам (пример: examples/case_config_usp1.json).")
+        paths = [p for p in paths if p.name.lower() != cc.CONFIG_NAME]
         skipped = [p.name for p in paths if p.suffix.lower() not in ALLOWED]
         if skipped:
             notes.append("Пропущены файлы неподдерживаемого типа: " + ", ".join(skipped))
@@ -155,35 +167,50 @@ def analyze():
         if codes:
             for p in list(used):
                 if p.suffix.lower() == ".docx":
-                    c = pi.classify_docx(p, codes)
+                    c = pi.classify_docx(p, codes, cfg)
                     if c["kind"] == "compound_note":
                         project["notes"][c["code"]] = p
-                    elif c["kind"] in ("lcms", "herg", "pk"):
+                    elif c["kind"] != "unknown" and c["kind"] not in ("compound_note", "instructions"):
                         project["methods"][c["kind"]] = p
                     elif c["kind"] == "instructions":
                         project["ignored"].append(p.name)
+                        project.setdefault("ignored_paths", []).append(p)
                     else:
                         continue
                     used.remove(p)
                 elif p.suffix.lower() in (".xlsx", ".xlsm", ".csv", ".tsv"):
-                    a = ar.load_assay_file(p)
+                    a = ar.load_assay_file(p, cfg)
                     if a:
                         project["assays"].append(a)
                         used.remove(p)
         project_mode = bool(project["notes"])
         if project["ignored"]:
             notes.append("Не используется как источник текста заявки: " + ", ".join(project["ignored"]) + " (указания внутри проекта).")
-        # файл результатов испытаний (XLSX/CSV с колонками USP1/клетки/hERG): точные цифры в LLM и в разбор текста не попадают
+        # файл результатов испытаний (XLSX/CSV с колонками тестов активности и hERG): точные цифры в LLM и в разбор текста не попадают
         results = None
         for p in list(used) if not project_mode or not project["assays"] else []:
             if p.suffix.lower() in (".xlsx", ".xlsm", ".csv", ".tsv"):
-                r = ar.load_results(p)
+                r = ar.load_results(p, cfg)
                 if r:
                     results = r
                     used.remove(p)
                     notes.append(f"Распознан файл результатов испытаний «{p.name}»: соединений {len(r['compounds'])}, контрольных образцов {len(r['controls'])}. "
                                  "В заявку попадут категории активности, точные значения не раскрываются.")
                     break
+        # повреждённые и пустые файлы пропускаются с понятным сообщением, а не роняют сборку
+        readable, bad = [], set()
+        for p in used:
+            if p.suffix.lower() in (".sdf", ".mol"):
+                readable.append(p)
+                continue
+            try:
+                pb.parse_inputs(pb.expand_inputs([str(p)]))
+                readable.append(p)
+            except Exception as exc:
+                bad.add(p)
+                notes.append(f"Файл «{p.name}» не прочитан и пропущен ({type(exc).__name__}): проверьте, что он не повреждён.")
+        used = readable
+        paths = [p for p in paths if p not in bad]
         mb, bd = chem()
         sources = pb.expand_inputs([str(p) for p in used])
         fragments, rows, structures = pb.parse_inputs(sources)
@@ -223,12 +250,14 @@ def analyze():
             else:
                 notes.append("Не найден файл с настройками LC-MS: раздел General Methods не будет добавлен.")
             by_kind = {a["kind"]: a for a in project["assays"]}
-            for kind in ("usp1", "cell", "herg", "pk"):
+            kinds_present = ar.assay_order([k for k in list(by_kind) + list(project["methods"]) if k != "lcms"])
+            for kind in kinds_present:
                 paras = list(by_kind[kind]["protocol"]) if kind in by_kind else []
                 if kind in project["methods"]:
                     paras = pi.method_paragraphs(project["methods"][kind]) + paras
                 if paras:
-                    methods_assays.append((ar.ASSAY_TITLES[kind], [pi.scrub_codes(t, code_to_no) for t in paras]))
+                    title = ar.assay_title(kind, {"titles": {kind: by_kind[kind].get("title")} if kind in by_kind else {}}, cfg)
+                    methods_assays.append((title, [pi.scrub_codes(t, code_to_no) for t in paras]))
             if project["assays"]:
                 results = ar.resolve_codes(ar.merge_assays(project["assays"]), code_to_no)
                 notes.append(f"Распознаны файлы результатов испытаний ({', '.join(a['file'] for a in project['assays'])}): "
@@ -321,7 +350,15 @@ def analyze():
         ref = mk["reference"]
         formula_img = b64(bd.draw_formula_png(by_idx[ref["sdf_index"]], ref["core_to_atom"], mk["core_labels"], size=(700, 440)))
 
-        SESSIONS[token] = {"dir": wd, "sources": sources, "sdf": sdf, "mk": mk, "compounds": compounds,
+        infer_texts = [t for _title, paras_ in (methods_general + methods_assays) for t in paras_]
+        infer_texts += [a["title"] for a in project["assays"] if a.get("title")] + [a["file"] for a in project["assays"]]
+        for ign in project.get("ignored_paths", []):
+            try:
+                infer_texts += [t for _, t in pi._paragraphs(ign)]
+            except Exception:
+                pass
+        infer_texts += [f.text[:600] for f in fragments if f.kind != "structure" and not project_mode][:40]
+        SESSIONS[token] = {"infer_texts": infer_texts, "cfg": cfg, "dir": wd, "sources": sources, "sdf": sdf, "mk": mk, "compounds": compounds,
                            "fragments": fragments, "notes": notes, "bio": bio_paras, "exp_warnings": exp_warnings,
                            "results": results, "project_mode": project_mode, "code_to_no": code_to_no, "methods_general": methods_general,
                            "methods_assays": methods_assays, "exp_match": exp_match, "notes_data": notes_data, "n_structures": len(structures), "analyze_s": time.time() - t_start}
@@ -376,7 +413,6 @@ def build():
                            for no, ids in chosen.items() if len(ids) > 1]
         manual_warnings += [{"severity": "review", "message": f"Соединение {cid}: раздел записки {no} выбран вручную, проверьте соответствие."}
                             for no, ids in chosen.items() for cid in ids]
-        fallback = pb.deterministic_sections(fragments, compounds)
         client = None
         if data.get("use_llm"):
             provider = data.get("provider", "groq")
@@ -393,12 +429,15 @@ def build():
                     else:
                         os.environ[var] = old
         code_to_no = st.get("code_to_no") or {}
+        cfg, infer_notes = pb.infer_case_config(client, [pi.scrub_codes(t, code_to_no) for t in st.get("infer_texts", [])], st["cfg"])
+        mctx = pb.markush_context(structures_docx)
+        fallback = pb.deterministic_sections(fragments, compounds, cfg, mctx["lines"], mctx["dependents"])
         # в LLM уходят только факты без внутренних кодов и без структурных записей с кодами
         llm_fragments = [f for f in fragments if not (st.get("project_mode") and f.kind == "structure")]
         facts = pb.compact_facts(llm_fragments, compounds, 50000)
         facts = json.loads(pi.scrub_codes(json.dumps(facts, ensure_ascii=False), code_to_no))
         review_notes: list = []
-        sections = pb.generate_sections(client, facts, fallback, compounds, review_notes)
+        sections = pb.generate_sections(client, facts, fallback, compounds, review_notes, cfg, mctx["lines"])
         examples = pb.build_examples(client, compounds, st["bio"], st.get("methods_general"), st.get("methods_assays"))
         # страховка: ни один внутренний код не должен дойти до документа
         sections = {k: pi.scrub_codes(v, code_to_no) for k, v in sections.items()}
@@ -408,8 +447,8 @@ def build():
         if examples["text"]:
             sections["EXAMPLES"] = examples["text"]
         docx_path = out / "patent_draft.docx"
-        activity = ar.build_tables(st["results"], len(compounds)) if st.get("results") else None
-        pb.write_docx(docx_path, sections, compounds, st["sources"], structures_docx, examples=examples, activity=activity)
+        activity = ar.build_tables(st["results"], len(compounds), cfg) if st.get("results") else None
+        pb.write_docx(docx_path, sections, compounds, st["sources"], structures_docx, examples=examples, activity=activity, cfg=cfg)
         source_text = "\n".join(f.text for f in fragments if f.source.lower().endswith(".docx"))
         if st.get("project_mode"):
             source_text += "\n" + "\n".join(t for d in st["notes_data"].values() for t in d["paragraphs"])
@@ -427,8 +466,16 @@ def build():
         warnings.extend(review_notes)
         warnings.extend(examples.get("notes", []))
         if client is not None:
-            warnings.extend(pb.llm_fact_review(client, sections, compounds))
+            warnings.extend(pb.llm_fact_review(client, sections, compounds, cfg))
         warnings.append({"severity": "review", "message": "Background не содержит анализа предшествующего уровня техники: добавьте его вручную."})
+        warnings.extend(infer_notes)
+        if mctx["unsupported"]:
+            warnings.append({"severity": "review", "message": "Определения формулы без экспериментальных примеров (расширения широкого варианта): "
+                             + "; ".join(mctx["unsupported"]) + ". В тексте они не помечены: подтвердите или удалите."})
+        warnings.append({"severity": "review", "message": "Разделы о солях, композициях и введении написаны типовыми формулировками без доз: уточните их у патентного поверенного."})
+        if not cfg.configured and not infer_notes:
+            warnings.append({"severity": "review", "message": "Параметры заявки (case_config.json) не заданы: мишень и заболевание в тексте не упомянуты, "
+                                                              "пункты формулы о применении не созданы, названия тестов взяты из имён файлов."})
         warnings.extend(st.get("exp_warnings", []))
         warnings.extend(manual_warnings)
         risk = sel.get("risk", {})
@@ -445,6 +492,7 @@ def build():
         report = {"warnings": warnings, "selection_risk": risk, "notes": st["notes"]}
         (out / "patent_draft.report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         manifest = {
+            "case_config": cfg.to_dict(),
             "case_files": [p.name for p in st["sources"]],
             "n_structures_parsed": st["n_structures"],
             "compounds": [{"id": c.patent_id, "confirmed": sel.get("compound_status", {}).get(str(c.patent_id)) == "confirmed",
@@ -456,7 +504,7 @@ def build():
         }
         (out / "run_manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         t = data["token"]
-        return jsonify(sections=sections, warnings=warnings,
+        return jsonify(sections={k: v.replace(pb.FORMULA_MARK, "").replace("\n\n\n\n", "\n\n") for k, v in sections.items()}, warnings=warnings,
                        downloads={"docx": f"/download/{t}/patent_draft.docx", "report": f"/download/{t}/patent_draft.report.json",
                                   "structures": f"/download/{t}/structures.docx"})
     except Exception as exc:

@@ -14,13 +14,18 @@ from . import docxio, sdfio
 
 TARGETS = {
     "structures": "100%",
-    "binding": "≥ 50%",
+    "binding": "≥ 95%",
     "markush_coverage": "100%",
     "unconfirmed_facts": "0",
     "fake_refs": "0",
     "traceability": "100%",
     "sections": "6 из 6",
     "time": "≤ 10 мин",
+    "doc_hygiene": "0 дефектов",
+    "code_leak": "0",
+    "claims_consistency": "0 дефектов",
+    "definition_coverage": "0 дефектов",
+    "disclosure": "0 нарушений",
 }
 TITLES = {
     "structures": "Извлечение структур из корректных SDF",
@@ -31,6 +36,11 @@ TITLES = {
     "traceability": "Прослеживаемость числовых данных",
     "sections": "Сформированные разделы заявки",
     "time": "Время подготовки проекта заявки",
+    "doc_hygiene": "Формальная чистота документа",
+    "code_leak": "Утечки внутренних кодов соединений",
+    "claims_consistency": "Согласованность формулы изобретения и примеров",
+    "definition_coverage": "Полнота определений терминов и переменных",
+    "disclosure": "Соблюдение правил раскрытия данных об активности",
 }
 
 
@@ -281,6 +291,21 @@ def runtime(case, out):
 ALL = [structures, binding, markush_coverage, unconfirmed_facts, fake_refs, traceability, sections, runtime]
 
 
+def _doc_only(fn):
+    def wrapped(case, out):
+        if out.get("doc") is None:
+            return na(fn.__name__, "нет итогового DOCX")
+        return fn(case, out)
+    wrapped.__name__ = fn.__name__
+    return wrapped
+
+
+from . import quality  # noqa: E402  (метрики по самому документу: эталон не нужен, применимы к любому случаю)
+DOC_ONLY = [_doc_only(f) for f in quality.DOC_METRICS]
+ALL = ALL + DOC_ONLY
+ALWAYS = {f.__name__ for f in DOC_ONLY}
+
+
 def load_outputs(out_dir):
     out_dir = Path(out_dir)
     out = {"dir": str(out_dir), "doc": None, "manifest": None, "selection": None}
@@ -306,7 +331,7 @@ def evaluate_case(case, out):
     results = []
     for fn in ALL:
         name = {"unconfirmed_facts": "unconfirmed_facts", "runtime": "time"}.get(fn.__name__, fn.__name__)
-        if only and name not in only:
+        if only and name not in only and name not in ALWAYS:
             results.append(na(name, "метрика не применима к этому набору (нет нужных эталонных данных)"))
             continue
         results.append(fn(case, out))

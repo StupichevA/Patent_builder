@@ -172,3 +172,22 @@ class ActivityResultsTest(unittest.TestCase):
             path = Path(d) / "other.csv"
             path.write_text("Name,Mass\nA,100\nB,200\n", encoding="utf-8")
             self.assertIsNone(ar.load_results(path))
+
+
+class TermDefinitionsTest(unittest.TestCase):
+    def test_only_used_terms_defined(self):
+        import patent_builder as pb
+        lines = ["R3 is selected from H, halo, optionally substituted C1-6 heteroalkyl and optionally substituted C3-6 cycloalkyl"]
+        defs = pb.term_definitions(lines)
+        joined = " ".join(defs)
+        self.assertIn('"halo"', joined)
+        self.assertIn('"heteroalkyl"', joined)
+        self.assertIn('"cycloalkyl"', joined)
+        self.assertIn('"optionally substituted"', joined)
+        self.assertNotIn('"alkynyl"', joined)
+        self.assertNotIn('"heterocycloalkyl"', joined)
+        self.assertNotIn("[", joined)
+
+    def test_no_markush_no_definitions(self):
+        import patent_builder as pb
+        self.assertEqual(pb.term_definitions([]), [])

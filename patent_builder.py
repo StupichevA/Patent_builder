@@ -45,7 +45,9 @@ SECTION_TITLES = [
     "EXAMPLES",
     "CLAIMS",
 ]
-PATENT_TITLE = "SMALL MOLECULE INHIBITORS OF UBIQUITIN SPECIFIC PROTEASE 1 USP1 AND USES THEREOF"
+import case_config as cc
+
+PATENT_TITLE = cc.default_config().title  # заменяется параметрами заявки (case_config.json)
 
 
 @dataclass
@@ -141,6 +143,8 @@ def parse_sheet(path: Path) -> tuple[list[SourceFragment], list[dict[str, Any]]]
         delimiter = "\t" if path.suffix.lower() == ".tsv" else ","
         with path.open(encoding="utf-8-sig", newline="") as stream:
             data = list(csv.reader(stream, delimiter=delimiter))
+        if not data:
+            return fragments, rows
         header_index = next((i for i, row in enumerate(data) if sum(bool(clean_text(v)) for v in row) >= 2), 0)
         headers = [clean_text(v) or f"column_{i+1}" for i, v in enumerate(data[header_index])]
         for ri, values in enumerate(data[header_index + 1 :], header_index + 2):
@@ -300,45 +304,292 @@ class LLMClient:
             return json.loads(response.read().decode("utf-8"))
 
 
-def deterministic_sections(fragments: list[SourceFragment], compounds: list[CompoundRecord]) -> dict[str, str]:
-    """Черновые тексты разделов без LLM: только то, что следует из структур и записок."""
+# ---------- единицы измерения, «по аналогии», определения формулы ----------
+FORMULA_MARK = "{{FORMULA}}"   # в тексте Detailed Description отделяет вводную часть от части после формулы
+
+_RU_UNIT_SPECIAL = [("нг·ч/мл", "ng·h/mL"), ("нг*ч/мл", "ng·h/mL"), ("мкг·ч/мл", "µg·h/mL"), ("об/мин", "rpm"),
+                    ("мкг/мл", "µg/mL"), ("нг/мл", "ng/mL"), ("мг/мл", "mg/mL"), ("мг/кг", "mg/kg"), ("мл/мин/кг", "mL/min/kg"),
+                    ("мл/г", "mL/g"), ("мл/мин", "mL/min"), ("л/кг", "L/kg")]
+_RU_UNIT_WORDS = [("мкмоль", "µmol"), ("ммоль", "mmol"), ("мкМ", "µM"), ("мМ", "mM"), ("нМ", "nM"), ("пМ", "pM"), ("мкл", "µL"),
+                  ("мкг", "µg"), ("МГц", "MHz"), ("Гц", "Hz"), ("мин", "min"), ("сут", "day"), ("мл", "mL"), ("мг", "mg"),
+                  ("нм", "nm"), ("мм", "mm"), ("см", "cm"), ("кг", "kg"), ("нг", "ng")]
+_RU_UNIT_SINGLE = [("ч", "h"), ("с", "s"), ("г", "g"), ("л", "L"), ("М", "M")]
+_NOT_CYR = r"(?<![А-Яа-яЁё])"
+_NOT_CYR_AFTER = r"(?![А-Яа-яЁё])"
+
+
+def normalize_units(text: str) -> str:
+    """Русские единицы измерения и десятичные запятые -> английские обозначения (nM, min, h, mg/mL; 8,0 -> 8.0)."""
+    text = text.replace("°С", "°C")  # кириллическая «С» в градусах Цельсия
+    for ru, en in _RU_UNIT_SPECIAL:
+        text = re.sub(_NOT_CYR + re.escape(ru) + _NOT_CYR_AFTER, en, text)
+    for ru, en in _RU_UNIT_WORDS:
+        text = re.sub(_NOT_CYR + re.escape(ru) + _NOT_CYR_AFTER, en, text)
+    for ru, en in _RU_UNIT_SINGLE:  # однобуквенные единицы: только после числа или в скобках, чтобы не трогать слова
+        text = re.sub(rf"(?<=\d)(\s?){ru}{_NOT_CYR_AFTER}", rf"\g<1>{en}", text)
+        text = re.sub(rf"\(\s*{ru}\s*\)", f"({en})", text)
+    text = re.sub(r"(?<![\d,.\[(])(\d+),(\d{1,3})(?![\d\-]|,\d)", r"\1.\2", text)
+    return text
+
+
+_SERVICE_SENT = re.compile(r"(?:Quantities|Amounts|Yields?)[^.]*?(?:not (?:specified|provided|indicated|given|available|reported)|were not (?:specified|provided|indicated))[^.]*\.\s*", re.I)
+
+
+def strip_analogy(text: str) -> tuple[str, list[str]]:
+    """«By analogy» и «prepared analogously» -> явное описание: оборот убирается, реагенты и условия остаются как в записке."""
+    notes: list[str] = []
+
+    def lead(m):
+        word = m.group(2)
+        if word.startswith("tert-"):   # tert-Butyl, а не Tert-butyl
+            return m.group(1) + "tert-" + word[5:6].upper() + word[6:]
+        return m.group(1) + word[:1].upper() + word[1:]
+
+    # оборот снимается, остаётся явное описание из записки; первое слово предложения пишется с заглавной буквы
+    text = re.sub(r"(^|(?<=[.!?]\s))(?:By analogy|Analogously|In an analogous manner|In a similar manner)[,:]?\s+(\S+)", lead, text, flags=re.M)
+    text = re.sub(r"\s+(?:analogously|by analogy|in an analogous manner)\b(?=\s+(?:from|using|with|by|to)\b)", "", text, flags=re.I)
+    text = re.sub(r"\s+(?:analogously|by analogy|in an analogous manner)\b(?=[\s.,;])", "", text, flags=re.I)
+    text = _SERVICE_SENT.sub("", text)
+    if re.search(r"\banalog(?:y|ous|ously)\b", text, re.I):
+        notes.append("в тексте осталась ссылка «по аналогии»: опишите процедуру явно")
+    return text, notes
+
+
+TERM_ORDER = ["halo", "alkyl", "haloalkyl", "alkoxy", "heteroalkyl", "cycloalkyl"]
+
+
+def _fmt_option(opt: str) -> str:
+    opt = opt.strip()
+    m = re.match(r"^(alkyl|haloalkyl|alkoxy|alkenyl|alkynyl|heteroalkyl|cycloalkyl|heterocycloalkyl) (C\d+(?:-\d+)?)$", opt)
+    return f"{m.group(2)} {m.group(1)}" if m else opt
+
+
+def _join(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def format_definition_line(line: str) -> str:
+    """«each R7 is independently selected from: hydrogen; alkyl C1-2; heteroalkyl;» ->
+    «each R7 is independently selected from hydrogen, C1-2 alkyl and heteroalkyl;»."""
+    m = re.match(r"^(each\s+[RX]\d+'*\s+is independently selected from):\s*(.*?);?\s*$", line)
+    if not m:
+        return line
+    options = [_fmt_option(o) for o in re.split(r";\s*", m.group(2)) if o.strip()]
+    return f"{m.group(1)} {_join(options)};" if options else line
+
+
+def definition_options(line: str) -> tuple[str, list[str]] | None:
+    m = re.match(r"^each\s+([RX]\d+'*)\s+is independently selected from\s+(.*?);?\s*$", line)
+    if not m:
+        return None
+    body = m.group(2)
+    options = [o.strip() for o in re.split(r",\s*|\s+and\s+", body) if o.strip()]
+    return m.group(1), options
+
+
+def dependent_claims_from_raw(raw_lines: list[str], limit: int = 8) -> list[str]:
+    """Зависимые пункты без LLM: переменная сужается до вариантов, подтверждённых примерами (без отмеченных расширений).
+    raw_lines - определения формулы с отметкой « *» у расширений (extract_markush_lines(path, with_flags=True))."""
+    out: list[str] = []
+    for line in raw_lines:
+        m = re.match(r"^each\s+([RX]\d+'*)\s+is independently selected from:\s*(.*?);?\s*$", line)
+        if not m:
+            continue
+        opts = [o.strip() for o in re.split(r";\s*", m.group(2)) if o.strip()]
+        kept = [_fmt_option(o) for o in opts if not o.endswith(" *")]
+        if kept and len(kept) < len(opts):
+            out.append(f"The compound of claim 1, wherein each {m.group(1)} is independently selected from {_join(kept)}.")
+        if len(out) >= limit:
+            break
+    return out
+
+
+def markush_context(path: Path | None) -> dict[str, Any]:
+    raw = extract_markush_lines(path, with_flags=True)
+    return {"lines": extract_markush_lines(path), "dependents": dependent_claims_from_raw(raw), "unsupported": unsupported_definitions(path)}
+
+
+def validate_dependent_claim(text: str, markush_lines: list[str]) -> str | None:
+    """None, если пункт допустим; иначе причина отклонения. Пункт может ссылаться только на claim 1 и на переменные и варианты из формулы."""
+    if not re.match(r"^The compound of claim 1,\s", text):
+        return "не начинается с «The compound of claim 1,»"
+    defs = {}
+    for line in markush_lines:
+        d = definition_options(line)
+        if d:
+            defs[d[0]] = {o.lower() for o in d[1]}
+        else:
+            m = re.match(r"^([RX]\d+'*) is (.*?);?\s*$", line)
+            if m:
+                defs[m.group(1)] = {o.strip().lower() for o in re.split(r",\s*|\s+or\s+|\s+and\s+", m.group(2)) if o.strip()}
+    mentioned = set(re.findall(r"\b([RX]\d+'*)", text))
+    if not mentioned:
+        return "не упоминает ни одной переменной формулы"
+    for var in mentioned:
+        if var not in defs:
+            return f"переменная {var} отсутствует в формуле"
+    for m in re.finditer(r"\b([RX]\d+'*)\s+(?:is|are)(?:\s+each)?(?:\s+independently)?(?:\s+selected from)?\s+([^;.]*)", text):
+        var, body = m.group(1), m.group(2)
+        for opt in re.split(r",\s*|\s+or\s+|\s+and\s+", body):
+            opt = re.sub(r"^(?:the group consisting of|each|a|an)\s+", "", opt.strip().lower())
+            if opt and not any(opt == d or opt in d or d in opt for d in defs[var]):
+                return f"вариант «{opt}» не входит в определение {var}"
+    if re.search(r"\d+\s*(?:mg|nM|µM|%)", text):
+        return "содержит числовые значения с единицами"
+    return None
+
+
+def assemble_claims(cfg: "cc.CaseConfig", n: int, dependents: list[str]) -> str:
+    claims = ["A compound of Formula (I) shown below, or a pharmaceutically acceptable salt thereof,"] + list(dependents)
+    claims.append(f"The compound of claim 1, wherein the compound is selected from Compounds 1 to {n}, or a pharmaceutically acceptable salt thereof.")
+    claims.append("A pharmaceutical composition comprising the compound of claim 1 and a pharmaceutically acceptable carrier.")
+    if cfg.target:
+        claims.append(f"A method of {cfg.verb} {cfg.target}, comprising contacting {cfg.short} with the compound of claim 1 or a pharmaceutically acceptable salt thereof.")
+    if cfg.disease:
+        claims.append(f"A method of treating {cfg.disease}, comprising administering to a subject in need thereof an effective amount of the compound of claim 1 or a pharmaceutically acceptable salt thereof.")
+        if cfg.disease_detail:
+            claims.append(f"The method of claim {len(claims)}, wherein the {cfg.disease} is {cfg.disease_detail}.")
+    return "\n".join(f"{i}. {c}" for i, c in enumerate(claims, 1))
+
+
+
+def variables_in(markush_lines: list[str]) -> tuple[list[str], list[str]]:
+    """(переменные X, переменные R) в порядке появления в определениях формулы."""
+    xs, rs = [], []
+    for line in markush_lines:
+        m = re.match(r"^(?:each\s+)?([RX])(\d+)('*)", line)
+        if m:
+            name = f"{m.group(1)}{m.group(2)}{m.group(3)}"
+            (xs if m.group(1) == "X" else rs).append(name)
+    return xs, rs
+
+
+def deterministic_sections(fragments: list[SourceFragment], compounds: list[CompoundRecord],
+                           cfg: "cc.CaseConfig | None" = None, markush_lines: list[str] | None = None,
+                           dependents: list[str] | None = None) -> dict[str, str]:
+    """Тексты разделов без LLM: только то, что следует из структур, записок, формулы и параметров заявки (cfg)."""
+    cfg = cfg or cc.default_config()
+    markush_lines = markush_lines or []
     n = len(compounds)
     n_syn = sum(1 for c in compounds if c.synthesis)
-    background = (
-        "Ubiquitin specific protease 1 participates in DNA damage repair. Compounds and pharmaceutical compositions targeting USP1, "
-        "and methods of treating diseases associated with USP1 activity, including certain cancers, remain an area of active development. "
-        "Accordingly, there is a need for additional small molecule inhibitors of USP1 and for compositions and methods employing such inhibitors."
-    )
+    tgt, disease, action = cfg.target, cfg.disease, cfg.action
+    if tgt:
+        background = (
+            (cfg.background + " " if cfg.background else "")
+            + f"Compounds and pharmaceutical compositions targeting {tgt}, "
+            + (f"and methods of treating {disease} associated with the activity of {cfg.short}, " if disease else f"and methods of modulating {cfg.short}, ")
+            + "remain an area of active development. "
+            + f"Accordingly, there is a need for additional small molecule {action}s of {cfg.short} and for compositions and methods employing such {action}s."
+        )
+        summary_use = f"The compounds are intended as {action}s of {tgt}. "
+        field_text = (f"The present disclosure relates to medicinal chemistry, small molecule {action}s of {tgt}, pharmaceutical compositions, and their use"
+                      + (f" in the treatment of {disease}" + (f", in particular {disease} {cfg.disease_detail}" if cfg.disease_detail else "") if disease else "") + ".")
+        use_text = (f"The compounds of Formula (I) are useful as {action}s of {tgt}. Accordingly, the disclosure provides methods of {cfg.verb} {cfg.short}, "
+                    "comprising contacting the target with a compound of Formula (I) or a pharmaceutically acceptable salt thereof"
+                    + (f", and methods of treating {disease}" + (f", including {disease} {cfg.disease_detail}" if cfg.disease_detail else "")
+                       + ", comprising administering to a subject in need thereof an effective amount of such a compound" if disease else "") + ". "
+                    "The effective amount, the dosing regimen and the route of administration are determined by the treating physician in view of the condition and the subject.")
+    else:
+        background = (
+            (cfg.background + " " if cfg.background else "")
+            + "Compounds and pharmaceutical compositions having therapeutic activity, and methods of their use, remain an area of active development. "
+            "Accordingly, there is a need for additional small molecule compounds and for compositions and methods employing such compounds."
+        )
+        summary_use = "The compounds are intended for therapeutic use. "
+        field_text = "The present disclosure relates to medicinal chemistry, small molecule compounds, pharmaceutical compositions, and their therapeutic use."
+        use_text = ""
     summary = (
         f"The present disclosure relates to a family of small molecules represented by {n} specifically disclosed compounds and by the generalized Formula (I). "
-        "The compounds are intended as inhibitors of ubiquitin specific protease 1 (USP1). "
-        "The disclosure also provides pharmaceutically acceptable salts of the compounds, pharmaceutical compositions containing them, and uses associated with USP1 inhibition."
+        + summary_use
+        + "The disclosure also provides pharmaceutically acceptable salts of the compounds, pharmaceutical compositions containing them, and methods of use."
     )
-    detailed = (
+    xs, rs = variables_in(markush_lines)
+    structure = ""
+    if xs or rs:
+        parts = []
+        if xs:
+            parts.append(f"{len(xs)} variable ring atom{'s' if len(xs) > 1 else ''} ({_join(xs)})")
+        if rs:
+            parts.append(f"{len(set(rs))} substituent position{'s' if len(set(rs)) > 1 else ''} ({_join(sorted(set(rs), key=lambda v: (int(re.sub(r'[^0-9]', '', v)), v)))})")
+        structure = ("Formula (I) contains " + " and ".join(parts) + ". Each variable is defined independently of the others, "
+                     "and the compounds of the disclosure include every combination of the definitions given above.")
+    detailed = "\n\n".join(x for x in (
         "As used herein, the term compound refers to a specific chemical structure supplied in the structure file. "
-        f"The compounds are numbered consecutively from Compound 1 through Compound {n}. "
-        "A generalized Markush representation (Formula (I)) and its variable positions are defined below. "
-        "A pharmaceutically acceptable salt includes a salt that retains the desired biological activity of the parent compound and is suitable for pharmaceutical use."
-    )
+        f"The compounds are numbered consecutively from Compound 1 through Compound {n}.",
+        "A generalized Markush representation (Formula (I)) and its variable positions are defined below.",
+        FORMULA_MARK,
+        structure,
+        "A pharmaceutically acceptable salt includes a salt that retains the desired biological activity of the parent compound and is suitable for pharmaceutical use, "
+        "for example an acid addition salt or a base addition salt.",
+        "The compounds of the disclosure may be formulated as pharmaceutical compositions comprising a compound of Formula (I), or a pharmaceutically acceptable salt thereof, "
+        "and one or more pharmaceutically acceptable carriers, diluents or excipients. The compositions may be adapted for oral, parenteral or other suitable routes of administration.",
+        use_text,
+    ) if x)
     examples = (
         f"Synthesis procedures and analytical data are provided for {n_syn} of the {n} compounds; the remaining compounds are prophetic examples."
     )
-    claims = (
-        "1. A compound of Formula (I) shown below, or a pharmaceutically acceptable salt thereof, wherein the variables are as defined below.\n"
-        f"2. The compound of claim 1, wherein the compound is selected from Compounds 1 to {n}, or a pharmaceutically acceptable salt thereof.\n"
-        "3. A pharmaceutical composition comprising the compound of claim 1 and a pharmaceutically acceptable carrier.\n"
-        "4. A method of inhibiting ubiquitin specific protease 1, comprising contacting USP1 with the compound of claim 1 or a pharmaceutically acceptable salt thereof.\n"
-        "5. A method of treating cancer, comprising administering to a subject in need thereof an effective amount of the compound of claim 1 or a pharmaceutically acceptable salt thereof.\n"
-        "6. The method of claim 5, wherein the cancer is associated with impaired DNA repair."
-    )
     return {
-        "TECHNICAL FIELD": "The present disclosure relates to medicinal chemistry, small molecule inhibitors of ubiquitin specific protease 1, pharmaceutical compositions, and their use in the treatment of oncological diseases, in particular diseases associated with impaired DNA repair.",
+        "TECHNICAL FIELD": field_text,
         "BACKGROUND": background,
         "SUMMARY": summary,
         "DETAILED DESCRIPTION": detailed,
         "EXAMPLES": examples,
-        "CLAIMS": claims,
+        "CLAIMS": assemble_claims(cfg, n, dependents or []),
     }
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", text.lower().replace("\u00a0", " ")).strip()
+
+
+def infer_case_config(client: "LLMClient | None", texts: list[str], base: "cc.CaseConfig | None" = None
+                      ) -> tuple["cc.CaseConfig", list[dict[str, str]]]:
+    """Если case_config.json не задан: просит LLM найти мишень и заболевание в материалах проекта (протоколы, названия тестов,
+    указания). Принимается только то, что дословно встречается в исходных текстах: выдуманное отбрасывается. Каждое принятое
+    значение попадает в замечания для обязательной проверки человеком (оно пойдёт в формулу изобретения)."""
+    cfg = base or cc.default_config()
+    notes: list[dict[str, str]] = []
+    if client is None or cfg.configured or not texts:
+        return cfg, notes
+    source = "\n".join(texts)[:30000]
+    system = ("You extract facts from laboratory documents of a drug discovery project. Reply with one JSON object only. "
+              "Use only what the text explicitly states. If something is not stated, use an empty string. Never guess.")
+    prompt = ('Find: the biological target the compounds act on (target_name, and target_short = abbreviation if used), '
+              'the type of action (inhibitor, agonist, antagonist or modulator), and the disease the project is meant to treat '
+              '(disease; disease_detail only if stated). Also give "evidence": a short exact quote from the text for the target and for the disease.\n'
+              'JSON keys: target_name, target_short, action, disease, disease_detail, evidence_target, evidence_disease.\n\nTEXT:\n' + source)
+    try:
+        raw = _llm_call(client, system, prompt)
+        data = json.loads(re.search(r"\{.*\}", raw, re.S).group(0))
+    except Exception as exc:
+        return cfg, [{"severity": "review", "message": f"Мишень и заболевание автоматически определить не удалось ({exc}): пункты формулы о применении не созданы."}]
+    hay = _norm(source)
+    def grounded(*values: str) -> bool:
+        return any(v and _norm(v) in hay for v in values)
+    name, short = str(data.get("target_name") or "").strip(), str(data.get("target_short") or "").strip()
+    disease, detail = str(data.get("disease") or "").strip(), str(data.get("disease_detail") or "").strip()
+    action = str(data.get("action") or "").strip().lower()
+    out = cc.CaseConfig(configured=False, title=cfg.title, assays=cfg.assays)
+    for attr in ("ic50_a", "ic50_b", "ic50_c", "herg_low", "herg_high"):
+        setattr(out, attr, getattr(cfg, attr))
+    if grounded(name, short):
+        out.target_name, out.target_short = (name if grounded(name) else ""), (short if grounded(short) else "")
+        if action not in cc.VERBS or not re.search(action[:6], hay):
+            action = "modulator"
+        out.action = action
+        base_title = (out.target_short or out.target_name).upper()
+        out.title = f"SMALL MOLECULE {action.upper()}S OF {base_title} AND USES THEREOF"
+        notes.append({"severity": "review", "message": f"Мишень определена автоматически по материалам проекта: «{out.target}», действие: {action}. "
+                      "Она попала в название, текст и пункты формулы: подтвердите или замените (case_config.json)."})
+        if disease and grounded(disease):
+            out.disease = disease
+            out.disease_detail = detail if grounded(detail) else ""
+            notes.append({"severity": "review", "message": f"Заболевание определено автоматически: «{disease}»: проверьте пункт формулы о лечении."})
+        else:
+            notes.append({"severity": "review", "message": "Заболевание в материалах проекта явно не названо: пункт формулы о лечении не создан."})
+    else:
+        notes.append({"severity": "review", "message": "Мишень в материалах проекта явно не названа: текст нейтральный, пункты формулы о применении не созданы."})
+    return out, notes
 
 
 def _llm_call(client: "LLMClient", system: str, prompt: str) -> str:
@@ -357,6 +608,30 @@ def _signature(paragraph: str) -> tuple[str, ...] | None:
     """Подпись абзаца по числам (массы, объёмы, температуры): одинаковые методики в разных записках дают одинаковую подпись."""
     nums = tuple(sorted(numeric_tokens(paragraph)))
     return nums if len(re.findall(r"\d+(?:[.,]\d+)?", paragraph)) >= 4 else None
+
+
+def _collapse_refs(items: list) -> list[str]:
+    """Подряд идущие ссылки на общие промежуточные продукты сливаются в одно предложение:
+    «Intermediates A, B and C were prepared as described in Preparation of Intermediates.»"""
+    out: list[str] = []
+    run: list[str] = []
+
+    def flush():
+        if run:
+            if len(run) == 1:
+                out.append(f"Intermediate {run[0]} was prepared as described in Preparation of Intermediates.")
+            else:
+                out.append(f"Intermediates {_join(run)} were prepared as described in Preparation of Intermediates.")
+            run.clear()
+
+    for it in items:
+        if isinstance(it, tuple):
+            run.append(it[1])
+        else:
+            flush()
+            out.append(it)
+    flush()
+    return out
 
 
 def split_common_intermediates(compounds: list[CompoundRecord]) -> tuple[list[list[str]], dict[int, list[str]]]:
@@ -420,13 +695,37 @@ def split_common_intermediates(compounds: list[CompoundRecord]) -> tuple[list[li
                     registry[key] = len(blocks)
                     blocks.append([rep_text[sg] for sg in key])
                 label = chr(ord("A") + registry[key]) if registry[key] < 26 else str(registry[key] + 1)
-                out.append(f"Intermediate {label} was prepared as described in the section Preparation of Intermediates (Intermediate {label}).")
+                out.append(("ref", label))
                 i = j
             else:
                 out.append(ps[i])
                 i += 1
-        result[cid] = out
+        result[cid] = _collapse_refs(out)
     return blocks, result
+
+
+def clean_note_text(paragraph: str) -> str:
+    """Служебные обороты записок химиков, которые не должны попасть в заявку: «По аналогии:» (процедура уже описана ниже явно),
+    «Количества, выход и аналитика не указаны» и пометки о записях по аналогии."""
+    p = paragraph.strip()
+    if re.match(r"^По некоторым стадиям остались записи", p):
+        return ""
+    p = re.sub(r"^По аналогии:\s*", "", p)
+    p = re.sub(r"\s*(?:Количества|Количество|Выход|Аналитика)[^.]*?не указан[а-я]*\.", "", p)
+    return p.strip()
+
+
+def with_heading(heading: str, text: str) -> str:
+    """Единый заголовок блока: собственный заголовок модели (если она его написала) заменяется нашим."""
+    lines = text.strip().splitlines()
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    key = re.sub(r"\W+", " ", heading.lower()).strip()
+    if lines:
+        first = re.sub(r"\W+", " ", lines[0].lower()).strip()
+        if len(lines[0]) < 110 and not lines[0].rstrip().endswith(".") and (first == key or first.startswith(key.split(":")[0] + " ") or first == key.split(":")[0]):
+            lines.pop(0)
+    return heading + "\n\n" + "\n".join(lines).strip()
 
 
 def build_examples(client: "LLMClient | None", compounds: list[CompoundRecord], bio_paragraphs: list[str],
@@ -439,9 +738,14 @@ def build_examples(client: "LLMClient | None", compounds: list[CompoundRecord], 
         "reagent, solvent, temperature, time, yield, m/z value and NMR peak exactly as in the source. Never add, infer or round any fact. "
         "Do not mention 'notes', 'source' or 'original' documents, spreadsheets or files, and omit internal remarks of the authors "
         "(e.g. that nothing needs to be changed, or where data were exported). If a detail is missing in the source, simply omit it; do not write placeholders. "
+        "Express every unit in English SI notation (nM, µM, mM, min, h, s, mg, mL, µL, mg/mL, mg/kg, ng/mL, nm, rpm, °C) and use a decimal point, not a decimal comma. "
+        "Never use the words 'analogy' or 'analogously': describe each step explicitly using the reagents, solvents and conditions given. "
+        "Do not add remarks about missing quantities, yields or analytical data. "
         "Return plain text paragraphs separated by blank lines, no Markdown."
     )
     notes: list[dict[str, str]] = []
+    import dataclasses
+    compounds = [dataclasses.replace(c, synthesis=[t for t in (clean_note_text(x) for x in c.synthesis) if t]) for c in compounds]
     blocks, per_compound = split_common_intermediates(compounds)
 
     def convert(task: str, source: str, marker: str) -> str:
@@ -456,7 +760,7 @@ def build_examples(client: "LLMClient | None", compounds: list[CompoundRecord], 
         out = []
         for title, paras in items or []:
             if paras:
-                out.append(f"{title}\n\n" + convert(f"Write the section '{title}' from the notes below. State no results.", "\n\n".join(paras), title))
+                out.append(with_heading(title, convert(f"Write the section '{title}' from the notes below. State no results.", "\n\n".join(paras), title)))
         return "\n\n".join(out)
 
     general_text = titled(general)
@@ -464,9 +768,9 @@ def build_examples(client: "LLMClient | None", compounds: list[CompoundRecord], 
     intermediates: list[str] = []
     for idx, block in enumerate(blocks):
         label = chr(ord("A") + idx) if idx < 26 else str(idx + 1)
-        intermediates.append(convert(
-            f"Write the procedure 'Intermediate {label}' from the notes below. Preserve all steps and analytical data.",
-            "\n\n".join(block), f"Intermediate {label}"))
+        intermediates.append(with_heading(f"Intermediate {label}", convert(
+            f"Write the procedure for 'Intermediate {label}' from the notes below. Preserve all steps and analytical data. Do not write a heading.",
+            "\n\n".join(block), f"Intermediate {label}")))
     intro = ""
     if intermediates:
         intro = "Preparation of Intermediates\n\n" + "\n\n".join(intermediates)
@@ -476,15 +780,16 @@ def build_examples(client: "LLMClient | None", compounds: list[CompoundRecord], 
         if not c.synthesis:
             continue
         source = "\n\n".join(per_compound[c.patent_id])
-        by_compound[c.patent_id] = convert(
-            f"Write 'Example {c.patent_id}: Synthesis of Compound {c.patent_id}' from the notes below. Use the patent compound number {c.patent_id} "
-            f"for the final product. Preserve all steps and analytical data. Keep sentences of the form 'Intermediate X was prepared as described in the section Preparation of Intermediates' unchanged.",
-            source, f"Example {c.patent_id}: Synthesis of Compound {c.patent_id}")
+        heading = f"Example {c.patent_id}: Synthesis of Compound {c.patent_id}"
+        by_compound[c.patent_id] = with_heading(heading, convert(
+            f"Write the procedure for Example {c.patent_id}, the synthesis of Compound {c.patent_id}, from the notes below. Use the patent compound number {c.patent_id} "
+            f"for the final product. Preserve all steps and analytical data. Do not write a heading. Keep sentences of the form 'Intermediate(s) X was (were) prepared as described in Preparation of Intermediates' unchanged.",
+            source, heading))
     bio = ""
     if bio_paragraphs:
         source = "\n\n".join(bio_paragraphs)
-        bio = convert("Write the section 'Biological Assays' (enzymatic and cellular assay protocols) from the notes below. "
-                      "Do not state any results: none were provided.", source, "Biological Assays")
+        bio = with_heading("Biological Assays", convert("Write the section 'Biological Assays' (enzymatic and cellular assay protocols) from the notes below. "
+                      "Do not state any results: none were provided. Do not write a heading.", source, "Biological Assays"))
     if assays_text:
         bio = assays_text
     parts = ([general_text] if general_text else []) + ([intro] if intro else []) + [t for _, t in sorted(by_compound.items())] + ([bio] if bio else [])
@@ -513,6 +818,9 @@ def strip_heading(title: str, text: str) -> str:
 def sanitize_example(text: str) -> tuple[str, list[str]]:
     """Убирает из текста примера служебные оговорки модели; возвращает текст и список замечаний для проверки человеком."""
     notes: list[str] = []
+    text = normalize_units(text)
+    text, analogy_notes = strip_analogy(text)
+    notes.extend(analogy_notes)
     if "[NOT SPECIFIED]" in text:
         count = text.count("[NOT SPECIFIED]")
         text = re.sub(r"\s*[;,]\s*[^.;]*?\[NOT SPECIFIED\]", "", text)
@@ -550,6 +858,8 @@ def check_section_text(title: str, text: str, compounds: list["CompoundRecord"])
     for phrase in SERVICE_PHRASES:
         if phrase.lower() in low:
             problems.append(f"служебная формулировка «{phrase}»")
+    if title in ("SUMMARY", "DETAILED DESCRIPTION") and re.search(r"\b\d+(?:\.\d+)?\s*(?:mg|g|nM|µM|mM|mL|%|mg/kg)\b", text):
+        problems.append("числовые значения с единицами (дозы, концентрации) без источника")
     if title == "BACKGROUND":
         for phrase in BACKGROUND_BANNED:
             if phrase.lower() in low:
@@ -577,7 +887,7 @@ def check_section_text(title: str, text: str, compounds: list["CompoundRecord"])
     return sorted(set(problems))
 
 
-def llm_fact_review(client: "LLMClient", sections: dict[str, str], compounds: list["CompoundRecord"]) -> list[dict[str, str]]:
+def llm_fact_review(client: "LLMClient", sections: dict[str, str], compounds: list["CompoundRecord"], cfg: "cc.CaseConfig | None" = None) -> list[dict[str, str]]:
     """Второй проход LLM: ищет в тексте утверждения, не следующие из фактов. Результат только для ручной проверки."""
     elements: set[str] = set()
     for c in compounds:
@@ -587,7 +897,7 @@ def llm_fact_review(client: "LLMClient", sections: dict[str, str], compounds: li
         "compounds_with_synthesis": [c.patent_id for c in compounds if c.synthesis],
         "prophetic_compounds": [c.patent_id for c in compounds if not c.synthesis],
         "elements_in_final_structures": sorted(elements),
-        "target": "ubiquitin specific protease 1 (USP1)",
+        "target": (cfg.target if cfg else "") or "not specified",
         "biological_results_provided": False,
     }
     text = "\n\n".join(f"## {k}\n{sections.get(k, '')}" for k in ("TECHNICAL FIELD", "BACKGROUND", "SUMMARY", "DETAILED DESCRIPTION"))
@@ -603,15 +913,18 @@ def llm_fact_review(client: "LLMClient", sections: dict[str, str], compounds: li
 
 
 def generate_sections(client: LLMClient | None, facts: dict[str, Any], fallback: dict[str, str],
-                      compounds: list[CompoundRecord] | None = None, notes: list[dict[str, str]] | None = None) -> dict[str, str]:
-    """Technical Field, Examples-вступление и Claims всегда формируются по фактам (без LLM): так в формулу не попадают
-    выдумки. LLM пишет только Background, Summary и Detailed Description, и каждый текст проходит проверку фактов;
-    при нарушении берётся текст по шаблону, а причина попадает в список замечаний."""
+                      compounds: list[CompoundRecord] | None = None, notes: list[dict[str, str]] | None = None,
+                      cfg: "cc.CaseConfig | None" = None, markush_lines: list[str] | None = None) -> dict[str, str]:
+    """Technical Field и вступление к Examples формируются по фактам (без LLM). LLM пишет Background, Summary, Detailed Description
+    (подробно, включая заместители формулы) и зависимые пункты формулы изобретения. Каждый текст проходит проверку по фактам и по
+    определениям формулы (I); при нарушении берётся шаблонный текст, а причина попадает в список замечаний."""
     result = dict(fallback)
     if client is None:
         return result
     compounds = compounds or []
     notes = notes if notes is not None else []
+    cfg = cfg or cc.default_config()
+    tgt = cfg.target
     system = (
         "You draft PCT-style patent text from supplied evidence. Write entirely in formal English. "
         "Never invent a structure, value, yield, assay, target, disease, citation or legal conclusion. "
@@ -620,20 +933,72 @@ def generate_sections(client: LLMClient | None, facts: dict[str, Any], fallback:
         "Return the section body only, without Markdown and without placeholders in square brackets."
     )
     payload = json.dumps(facts, ensure_ascii=False, default=str)
+    if tgt:
+        payload = payload  # мишень и заболевание заданы заявителем и передаются в факты ниже
+        facts = dict(facts, target=tgt, disease=cfg.disease or None, applicant_background=cfg.background or None)
+        payload = json.dumps(facts, ensure_ascii=False, default=str)
+    markush_lines = markush_lines or []
+    if markush_lines:
+        facts = dict(facts, formula_definitions=markush_lines)
+        payload = json.dumps(facts, ensure_ascii=False, default=str)
+    use = (f"as {cfg.action}s of {tgt}" + (f" and in the treatment of {cfg.disease}" if cfg.disease else "")) if tgt else "for therapeutic use"
+    common = ("Use only the facts in the evidence. State no numbers with units (no doses, concentrations, percentages) and no biological results. "
+              "Mention variables (X1, R1, ...) only if they appear in formula_definitions, and name only substituents listed there. "
+              "Do not enumerate compound numbers except as the range from 1 to the total. ")
     instructions = {
-        "BACKGROUND": "Describe in 2-4 sentences the role of ubiquitin specific protease 1 (USP1) and the need for USP1 inhibitors, without citing literature or experiments.",
-        "SUMMARY": "Summarize the disclosed compound family (the compounds listed in the evidence), pharmaceutical compositions and use as USP1 inhibitors, without biological results and without enumerating compound numbers.",
-        "DETAILED DESCRIPTION": "Define the disclosed series, numbering and general structural features in 2-3 paragraphs. The Markush formula and its definitions are inserted automatically: do not write them. Do not enumerate compound numbers except as the range from 1 to the total.",
+        "BACKGROUND": (f"Describe in 2-4 sentences the role of {tgt} and the need for {cfg.action}s of {cfg.short}, using only what the evidence states about it, without citing literature or experiments."
+                       if tgt else "Describe in 2-3 sentences the general need for new small molecule therapeutic compounds, without naming any target or disease and without citing literature or experiments."),
+        "SUMMARY": (f"Write the Summary in 3 short paragraphs: (1) the invention and the disclosed family of small molecule compounds of Formula (I); (2) the structural features of the compounds "
+                    f"in general terms (core, variable ring atoms and substituent positions from formula_definitions); (3) pharmaceutical compositions and use {use}. "
+                    "The Markush formula (Formula (I)) and its definitions are inserted automatically right after your text: refer to it as Formula (I) but do not write the definitions. " + common),
+        "DETAILED DESCRIPTION": ("Write the Detailed Description in two parts separated by a line containing only " + FORMULA_MARK + ". "
+                                 "Part 1 (2 paragraphs): the disclosed series, the consecutive numbering of compounds, and the general structure (Formula (I) is inserted automatically after part 1; do not write it or the term definitions). "
+                                 "Part 2 (one paragraph per topic): (a) the variable ring atoms and substituent positions, describing in turn what each variable may be, using only the options listed in formula_definitions; "
+                                 "(b) pharmaceutically acceptable salts; (c) pharmaceutical compositions, carriers and routes of administration in general terms without any dose; "
+                                 + (f"(d) use {use} in general terms. " if tgt else "(d) therapeutic use in general terms. ") + common),
     }
     for title, task in instructions.items():
         prompt = f"SECTION: {title}\nTASK: {task}\nEVIDENCE JSON:\n{payload}"
         text = strip_heading(title, _llm_call(client, system, prompt))
-        problems = check_section_text(title, text, compounds) if text else ["пустой ответ"]
+        text = normalize_units(text)
+        if title == "DETAILED DESCRIPTION" and text.count(FORMULA_MARK) != 1:
+            # модель не поставила разделитель ровно один раз: формула вставляется после первых двух абзацев
+            parts = [x for x in text.replace(FORMULA_MARK, "").split("\n\n") if x.strip()]
+            text = "\n\n".join(parts[:2] + [FORMULA_MARK] + parts[2:]) if len(parts) > 2 else "\n\n".join(parts)
+        problems = check_section_text(title, text.replace(FORMULA_MARK, ""), compounds) if text else ["пустой ответ"]
+        problems += check_formula_mentions(text, markush_lines) if markush_lines else []
         if problems:
-            notes.append({"severity": "review", "message": f"Раздел {title}: текст модели отклонён и заменён шаблонным ({'; '.join(problems)})."})
+            notes.append({"severity": "review", "message": f"Раздел {title}: текст модели отклонён и заменён шаблонным ({'; '.join(sorted(set(problems)))})."})
         else:
             result[title] = text
+    # зависимые пункты формулы: предлагает модель, принимаются только прошедшие проверку по определениям формулы
+    if markush_lines:
+        proposal = _llm_call(client, system + " Reply with a JSON array of strings only.",
+                             "Propose up to 8 dependent claims that narrow Formula (I). Each must begin with 'The compound of claim 1, wherein' and restrict "
+                             "one or more variables to a subset of the options listed in formula_definitions. Mention only variables and substituents that appear "
+                             "there; no numbers with units; no references to other claims.\nEVIDENCE JSON:\n" + payload)
+        accepted, rejected = [], []
+        try:
+            items = json.loads(re.search(r"\[.*\]", proposal, re.S).group(0))
+        except Exception:
+            items = []
+        for item in items:
+            text = clean_text(str(item))
+            reason = validate_dependent_claim(text, markush_lines)
+            (rejected if reason else accepted).append((text, reason))
+        if accepted:
+            result["CLAIMS"] = assemble_claims(cfg, len(compounds), [t for t, _ in accepted][:8])
+            notes.append({"severity": "review", "message": f"Зависимые пункты формулы предложены моделью и проверены по определениям: принято {len(accepted)}, отклонено {len(rejected)}. Проверьте юридически."})
+        elif items:
+            notes.append({"severity": "review", "message": "Зависимые пункты, предложенные моделью, отклонены проверкой (варианты вне определений формулы): использованы пункты по шаблону."})
     return result
+
+
+def check_formula_mentions(text: str, markush_lines: list[str]) -> list[str]:
+    """Переменные X/R в тексте раздела должны существовать в формуле (I)."""
+    xs, rs = variables_in(markush_lines)
+    known = set(xs) | set(rs)
+    return [f"упомянута переменная {v}, которой нет в формуле" for v in set(re.findall(r"\b([RX]\d+'*)(?![\w])", text)) if v not in known and v.rstrip("'") not in known]
 
 
 def set_cell_shading(cell, fill: str) -> None:
@@ -697,7 +1062,34 @@ def set_table_borders(table, color: str = "FFFFFF", size: str = "0") -> None:
         tag.set(qn("w:color"), color)
 
 
-def extract_markush_lines(path: Path | None) -> list[str]:
+TERM_DEFINITIONS = [
+    # (regex по тексту определений формулы, определение). Порядок = порядок в тексте заявки.
+    (r"\bhalo(?!alkyl)|halogen", "The terms \"halo\" and \"halogen\" refer to fluoro, chloro, bromo or iodo."),
+    (r"\balkyl\b|\balkyl,", "The term \"alkyl\" refers to a saturated straight-chain or branched hydrocarbon group having the indicated number of carbon atoms, for example C1-6 alkyl refers to an alkyl group having from 1 to 6 carbon atoms."),
+    (r"haloalkyl", "The term \"haloalkyl\" refers to an alkyl group in which one or more hydrogen atoms are replaced by halo."),
+    (r"alkoxy|-OR\b", "The term \"alkoxy\" refers to a group of the formula -OR, wherein R is alkyl as defined herein."),
+    (r"alkenyl", "The term \"alkenyl\" refers to a straight-chain or branched hydrocarbon group having the indicated number of carbon atoms and at least one carbon-carbon double bond."),
+    (r"alkynyl", "The term \"alkynyl\" refers to a straight-chain or branched hydrocarbon group having the indicated number of carbon atoms and at least one carbon-carbon triple bond."),
+    (r"heteroalkyl", "The term \"heteroalkyl\" refers to a straight-chain or branched saturated group having the indicated total number of carbon and heteroatom chain members, in which one or more carbon atoms are replaced by a heteroatom independently selected from N, O and S."),
+    (r"(?<!hetero)cycloalkyl", "The term \"cycloalkyl\" refers to a saturated monocyclic carbocyclic group having the indicated number of ring carbon atoms, for example C3-6 cycloalkyl refers to a cycloalkyl group having from 3 to 6 ring carbon atoms."),
+    (r"heterocycloalkyl", "The term \"heterocycloalkyl\" refers to a saturated monocyclic group having the indicated number of ring members, in which one or more ring members are heteroatoms independently selected from N, O and S."),
+    (r"(?<!hetero)aryl|phenyl", "The term \"aryl\" refers to an aromatic carbocyclic group, for example phenyl."),
+    (r"heteroaryl", "The term \"heteroaryl\" refers to a monocyclic or bicyclic aromatic group having one or more ring heteroatoms independently selected from N, O and S, the remaining ring members being carbon."),
+    (r"cage", "The term \"cage carbocycle\" refers to a saturated polycyclic bridged carbocyclic group, which may be used as a bioisostere of a phenyl ring."),
+    (r"\bcyano\b|-CN", "The term \"cyano\" refers to the group -CN."),
+    (r"optionally substituted", "The term \"optionally substituted\" means that one or more hydrogen atoms of the indicated group are optionally replaced by substituents independently selected from halo, cyano, hydroxy, C1-6 alkyl, C1-6 alkoxy and amino."),
+]
+
+
+def term_definitions(markush_lines: list[str]) -> list[str]:
+    """Определения терминов, которые реально встречаются в определениях переменных формулы (I)."""
+    text = " ".join(markush_lines)
+    return [definition for pattern, definition in TERM_DEFINITIONS if re.search(pattern, text, re.I)]
+
+
+def extract_markush_lines(path: Path | None, with_flags: bool = False) -> list[str]:
+    """Определения переменных формулы (I) из DOCX со структурами. Метка расширения без примеров из текста убирается
+    (о таких определениях сообщает unsupported_definitions), варианты записываются по-патентному: «C1-2 alkyl»."""
     if path is None:
         return []
     lines: list[str] = []
@@ -711,8 +1103,23 @@ def extract_markush_lines(path: Path | None) -> list[str]:
                        or paragraph.style.name.lower().startswith("heading")):
             break
         if active and value:
-            lines.append(value.replace(" *", " [unsupported extension]"))
-    return lines
+            lines.append(value if with_flags else value.replace(" *", ""))
+    if with_flags:
+        return lines
+    lines = [value.replace(" [unsupported extension]", "") for value in lines]
+    return [format_definition_line(v) for v in lines]
+
+
+def unsupported_definitions(path: Path | None) -> list[str]:
+    """Определения без экспериментальных примеров (расширения широкого варианта): для списка замечаний."""
+    out = []
+    for line in extract_markush_lines(path, with_flags=True):
+        var = re.match(r"^(?:each\s+)?([RX]\d+'*)", line)
+        for opt in line.split(";"):
+            opt = opt.strip()
+            if opt.endswith(" *"):
+                out.append(f"{var.group(1) if var else '?'}: {opt[:-2].split(':')[-1].strip()}")
+    return out
 
 
 def patent_heading(doc: Document, title: str) -> None:
@@ -727,11 +1134,35 @@ def patent_heading(doc: Document, title: str) -> None:
     run.font.size = Pt(13)
 
 
+def is_subheading(block: str) -> bool:
+    """Короткая строка без точки и без глагола - подзаголовок (Intermediate A, General Methods: LC-MS, Example 3: ...)."""
+    return ("\n" not in block and 2 <= len(block) <= 90 and not re.search(r"[.;,:]$", block)
+            and not re.search(r"\b(was|were|is|are|has|have|can|may)\b", block) and block[:1].isupper())
+
+
+def subheading(doc: Document, text: str) -> None:
+    paragraph = doc.add_paragraph()
+    paragraph.paragraph_format.space_before = Pt(8)
+    paragraph.paragraph_format.space_after = Pt(4)
+    paragraph.paragraph_format.keep_with_next = True
+    run = paragraph.add_run(text)
+    run.bold = True
+    run.font.name = "Times New Roman"
+    run.font.size = Pt(12)
+
+
 def numbered_patent_body(doc: Document, text: str, counter: list[int]) -> None:
+    last_heading = ""
     for block in re.split(r"\n\s*\n", text.strip()):
         block = clean_text(block)
         if not block or block.upper() in SECTION_TITLES:
             continue
+        if is_subheading(block):
+            if block.lower() != last_heading.lower():   # задвоенный заголовок пропускается
+                subheading(doc, block)
+            last_heading = block
+            continue
+        last_heading = ""
         paragraph = doc.add_paragraph()
         paragraph.paragraph_format.left_indent = Inches(0.55)
         paragraph.paragraph_format.first_line_indent = Inches(-0.55)
@@ -768,15 +1199,33 @@ def add_table(doc: Document, header: list[str], rows: list[list[str]]) -> None:
     doc.add_paragraph().paragraph_format.space_after = Pt(4)
 
 
+def table_caption(doc: Document, number: int, text: str) -> None:
+    paragraph = doc.add_paragraph()
+    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    paragraph.paragraph_format.space_before = Pt(8)
+    paragraph.paragraph_format.space_after = Pt(4)
+    paragraph.paragraph_format.keep_with_next = True
+    run = paragraph.add_run(f"Table {number}. {text}")
+    run.bold = True
+    run.font.name = "Times New Roman"
+    run.font.size = Pt(11)
+
+
 def add_activity_tables(doc: Document, activity: dict[str, Any], counter: list[int]) -> None:
-    """Результаты испытаний: категории по соединениям серии, цифры только для контролей и PK."""
-    numbered_patent_body(doc, "Biological Activity\n\n" + activity["legend"], counter)
+    """Результаты испытаний: категории по соединениям серии, цифры только для контролей и PK. У каждой таблицы номер и подпись."""
+    n = 1
+    numbered_patent_body(doc, "Biological Activity\n\n" + f"The activity of the compounds is summarized in Table {n}. " + activity["legend"], counter)
+    table_caption(doc, n, "Activity of the compounds of Formula (I)")
     add_table(doc, activity["header"], activity["rows"])
     if activity["ctrl_rows"]:
-        numbered_patent_body(doc, "Reference compounds were tested in the same assays.", counter)
+        n += 1
+        numbered_patent_body(doc, f"Reference compounds were tested in the same assays (Table {n}).", counter)
+        table_caption(doc, n, "Activity of reference compounds")
         add_table(doc, activity["ctrl_header"], activity["ctrl_rows"])
     if activity["pk_rows"]:
-        numbered_patent_body(doc, "Pharmacokinetic parameters.", counter)
+        n += 1
+        numbered_patent_body(doc, f"Pharmacokinetic parameters of selected compounds are shown in Table {n}.", counter)
+        table_caption(doc, n, "Pharmacokinetic parameters")
         add_table(doc, activity["pk_header"], activity["pk_rows"])
 
 
@@ -788,6 +1237,7 @@ def write_docx(
     structures_docx: Path | None = None,
     examples: dict[str, Any] | None = None,
     activity: dict[str, Any] | None = None,
+    cfg: "cc.CaseConfig | None" = None,
 ) -> None:
     doc = Document()
     section = doc.sections[0]
@@ -823,7 +1273,7 @@ def write_docx(
     title.alignment = WD_ALIGN_PARAGRAPH.CENTER
     title.paragraph_format.space_after = Pt(15)
     title.paragraph_format.keep_with_next = True
-    title_run = title.add_run(PATENT_TITLE)
+    title_run = title.add_run((cfg or cc.default_config()).title)
     title_run.bold = True
     title_run.font.name = "Times New Roman"
     title_run.font.size = Pt(14)
@@ -857,12 +1307,21 @@ def write_docx(
     numbered_patent_body(doc, sections.get("BACKGROUND", "[DATA NOT PROVIDED]"), counter)
     patent_heading(doc, "Summary")
     numbered_patent_body(doc, sections.get("SUMMARY", "[DATA NOT PROVIDED]"), counter)
+    if structure_images or markush_lines:
+        numbered_patent_body(doc, "In one aspect, the disclosure provides a compound of Formula (I), or a pharmaceutically acceptable salt thereof, shown below.", counter)
+        add_formula_block()
 
     patent_heading(doc, "Detailed Description")
-    numbered_patent_body(doc, sections.get("DETAILED DESCRIPTION", "[DATA NOT PROVIDED]"), counter)
+    before, _, after = sections.get("DETAILED DESCRIPTION", "[DATA NOT PROVIDED]").partition(FORMULA_MARK)
+    numbered_patent_body(doc, before, counter)
+    if markush_lines:
+        defs = term_definitions(markush_lines)
+        if defs:
+            numbered_patent_body(doc, "As used herein, the following terms have the meanings indicated below.\n\n" + "\n\n".join(defs), counter)
     if structure_images or markush_lines:
         numbered_patent_body(doc, "The compounds of the disclosure are represented by Formula (I), in which the variable atoms and substituents have the following definitions.", counter)
         add_formula_block()
+    numbered_patent_body(doc, after, counter)
 
     patent_heading(doc, "Examples")
     compound_images = structure_images[1 : 1 + len(compounds)]
@@ -959,6 +1418,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--model", help="Provider model name")
     parser.add_argument("--no-llm", action="store_true", help="Build a deterministic draft without an API key")
     parser.add_argument("--structures-docx", help="DOCX containing a Markush figure and compound structure images")
+    parser.add_argument("--config", help="case_config.json: название, мишень, заболевание, тесты и пороги активности")
     parser.add_argument("--max-context-chars", type=int, default=50000)
     return parser
 
@@ -969,15 +1429,17 @@ def main(argv: list[str] | None = None) -> int:
         sources = expand_inputs(args.inputs)
         fragments, rows, structures = parse_inputs(sources)
         compounds = build_compounds(structures, rows)
-        fallback = deterministic_sections(fragments, compounds)
+        cfg = cc.load_config(args.config or cc.find_config(sources))
+        structures_docx = find_structures_docx(sources, args.structures_docx)
+        mctx = markush_context(structures_docx)
+        fallback = deterministic_sections(fragments, compounds, cfg, mctx["lines"], mctx["dependents"])
         client = None if args.no_llm else LLMClient(args.provider, args.model)
         facts = compact_facts(fragments, compounds, args.max_context_chars)
         review_notes: list[dict[str, str]] = []
-        sections = generate_sections(client, facts, fallback, compounds, review_notes)
+        sections = generate_sections(client, facts, fallback, compounds, review_notes, cfg, mctx["lines"])
         output = Path(args.output).expanduser().resolve()
         output.parent.mkdir(parents=True, exist_ok=True)
-        structures_docx = find_structures_docx(sources, args.structures_docx)
-        write_docx(output, sections, compounds, sources, structures_docx)
+        write_docx(output, sections, compounds, sources, structures_docx, cfg=cfg)
         report_path = Path(args.report).expanduser().resolve() if args.report else output.with_suffix(".report.json")
         report = {
             "output": str(output),
