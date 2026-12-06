@@ -161,7 +161,7 @@ DATA_PATTERNS = [
     r"\d+(?:[.,]\d+)?\s*(?:mg|g|мг|г|mmol|ммоль)\b",
 ]
 RESULT_PATTERNS = [
-    r"IC\s?50\s*(?:value|values)?\s*(?:of|=|:|<|>|≤|≥)?\s*\d", r"\d+(?:[.,]\d+)?\s*(?:nM|нМ|µM|μM|мкМ)\b[^.]{0,40}(?:inhibit|IC\s?50|EC\s?50)",
+    r"(?:IC|EC|GI)\s?50\s*(?:value|values)?\s*(?:of|=|:|<|>|≤|≥)?\s*\d", r"\bK[id]\s*(?:=|:|<|>|≤|≥|of)\s*\d+(?:[.,]\d+)?\s*(?:nM|pM|µM|μM)", r"\d+(?:[.,]\d+)?\s*(?:nM|нМ|µM|μM|мкМ)\b[^.]{0,40}(?:inhibit|IC\s?50|EC\s?50)",
     r"(?:inhibit\w*|ингиб\w*)[^.]{0,60}\d+(?:[.,]\d+)?\s*%",
 ]
 
@@ -262,7 +262,8 @@ def sections(case, out):
     doc = out.get("doc")
     if doc is None:
         return na("sections", "нет итогового DOCX")
-    expected = docxio.SECTIONS
+    from . import evalconfig
+    expected = evalconfig.load(case.get("dir"), case.get("gold"))["expected_sections"]
     heads = [h for h in doc["headings"] if h in expected]
     # длина наибольшей подпоследовательности заголовков в правильном порядке
     best, last = 0, -1
@@ -306,12 +307,12 @@ ALL = ALL + DOC_ONLY
 ALWAYS = {f.__name__ for f in DOC_ONLY}
 
 
-def load_outputs(out_dir):
+def load_outputs(out_dir, sections=None):
     out_dir = Path(out_dir)
     out = {"dir": str(out_dir), "doc": None, "manifest": None, "selection": None}
     docx = out_dir / "patent_draft.docx"
     if docx.exists():
-        out["doc"] = docxio.read_output(docx)
+        out["doc"] = docxio.read_output(docx, sections)
     for key, name in (("manifest", "run_manifest.json"), ("selection", "selection.json")):
         p = out_dir / name
         if p.exists():
@@ -320,9 +321,16 @@ def load_outputs(out_dir):
 
 
 def load_case(case_dir):
+    """Набор: inputs/ (+ gold.json, если есть). Без эталона считаются метрики по самому документу и по SDF."""
     case_dir = Path(case_dir)
-    gold = json.loads((case_dir / "gold.json").read_text(encoding="utf-8"))
     sdfs = sorted((case_dir / "inputs").glob("*.sdf"))
+    gp = case_dir / "gold.json"
+    if gp.exists():
+        gold = json.loads(gp.read_text(encoding="utf-8"))
+    else:
+        n = sdfio.count_records(sdfs[0]) if sdfs else 0
+        gold = {"case_id": case_dir.name, "n_compounds": n, "compounds": [], "no_gold": True,
+                "applicable_metrics": ["structures", "sections", "time", "fake_refs", "traceability"]}
     return {"dir": str(case_dir), "id": gold.get("case_id", case_dir.name), "gold": gold, "sdf": str(sdfs[0]) if sdfs else None}
 
 

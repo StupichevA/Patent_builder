@@ -8,19 +8,21 @@ from . import metrics, report
 
 def find_cases(root):
     root = Path(root)
-    if (root / "gold.json").exists():
+    if (root / "gold.json").exists() or (root / "inputs").is_dir():
         return [root]
-    return sorted(p.parent for p in root.glob("*/gold.json"))
+    # набор = папка с gold.json или хотя бы с inputs/ (без эталона считаются метрики по документу)
+    return sorted(p for p in root.glob("*/") if (p / "gold.json").exists() or (p / "inputs").is_dir())
 
 
 def evaluate(cases_dir, outputs_dir, report_dir):
     results = {}
     for cdir in find_cases(cases_dir):
         case = metrics.load_case(cdir)
-        out = metrics.load_outputs(Path(outputs_dir) / case["id"])
+        from . import evalconfig
+        out = metrics.load_outputs(Path(outputs_dir) / case["id"], evalconfig.load(cdir, case["gold"])["expected_sections"])
         results[case["id"]] = metrics.evaluate_case(case, out)
     if not results:
-        sys.exit(f"В {cases_dir} не найдено наборов (папок с gold.json).")
+        sys.exit(f"В {cases_dir} не найдено наборов (папок с inputs/ или gold.json).")
     md, js = report.build(results)
     report_dir = Path(report_dir)
     report_dir.mkdir(parents=True, exist_ok=True)

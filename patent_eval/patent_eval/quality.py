@@ -18,7 +18,7 @@ def result(*a, **k):
     return _r(*a, **k)
 
 CYR = re.compile(r"[А-Яа-яЁё]")
-MARKERS = re.compile(r"\[(?:unsupported extension|NOT SPECIFIED|DATA NOT PROVIDED|TRANSLATION REQUIRED|CODE REMOVED|TO BE CONFIRMED[^\]]*|TODO[^\]]*)\]|\bDRAFT\b|\bTODO\b", re.I)
+MARKERS = re.compile(r"\[(?:unsupported extension|NOT SPECIFIED|DATA NOT PROVIDED|TRANSLATION REQUIRED[^\]]*|CODE REMOVED|TO BE CONFIRMED[^\]]*|TODO[^\]]*)\]|\bDRAFT\b|\bTODO\b", re.I)
 DECIMAL_COMMA = re.compile(r"(?<![\d,.\[(])\d+,\d{1,2}(?![\d\-]|,\d)")  # локанты «3,3-дибромо», «[4,3-c]», «4,5,6,7-» не считаются
 CODE_RE = re.compile(r"\b[A-Z]{2,5}\d{3,6}\b")
 MARK = re.compile(r"^\[(\d{4})\]\s*")
@@ -75,7 +75,9 @@ def doc_hygiene(case, out):
             prev = [x[1] for x in body[max(0, idx - 3): idx] if x[0] == "p" and x[1]]
             if not any(re.search(r"\bTable\s+\d+\b", p) for p in prev):
                 defects.append({"type": "таблица без подписи «Table N»", "context": f"таблица {val + 1}"})
-    return result("doc_hygiene", len(defects), not defects, {"defects": defects[:40], "total": len(defects)})
+    from collections import Counter
+    return result("doc_hygiene", len(defects), not defects, {"defects": defects[:40], "total": len(defects),
+                                                             "by_type": dict(Counter(d["type"] for d in defects))})
 
 
 # ----------------------------------------------------------------------------- утечки кодов
@@ -200,23 +202,37 @@ def definition_coverage(case, out):
 # ----------------------------------------------------------------------------- раскрытие данных
 
 def disclosure(case, out):
+    """Активность раскрывается категориями и интервалами, а не точными значениями (для любых показателей IC50/EC50/Ki/GI50/Kd)."""
+    from . import evalconfig
     doc = out["doc"]
+    cfg = evalconfig.load(case.get("dir"), case.get("gold"))
+    pot, exact = evalconfig.potency_regex(cfg), evalconfig.exact_value_regex(cfg)
+    labels = set(cfg["category_labels"]) | {"—", "-", "–"}
+    interval = re.compile(r"^(?:[<>≤≥]\s?\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s?[–-]\s?\d+(?:[.,]\d+)?)$")
     tables = doc.get("tables", [])
     defects = []
     if not tables:
         return result("disclosure", 0, True, {"note": "таблиц активности нет", "total": 0})
-    main = tables[0]
-    if main and main[0] and main[0][0].lower().startswith("compound") and any("IC50" in h for h in main[0][1:]):
-        for r in main[1:]:
-            for h, cell in zip(main[0][1:], r[1:]):
-                if not CATEGORY_CELL.match(cell):
-                    defects.append({"type": "в таблице серии не категория, а значение", "context": f"{h}: {cell}"})
-                elif "category" in h.lower() and cell not in ("A", "B", "C", "—", "-"):
-                    defects.append({"type": "в колонке категорий не A/B/C", "context": f"{h}: {cell}"})
+    for t in tables:
+        head = t[0] if t else []
+        if not head or not re.match(r"(?i)^(compound|cpd|example|соединение|№|no\b|id\b)", head[0]):
+            continue
+        cols = [k for k, h in enumerate(head) if k and (pot.search(h) or "categor" in h.lower() or "категор" in h.lower())]
+        for r in t[1:]:
+            if not r or not r[0].strip().isdigit():
+                continue                      # контрольные образцы раскрываются точными значениями
+            for k in cols:
+                if k >= len(r):
+                    continue
+                cell = r[k].strip()
+                if cell in labels or interval.match(cell) or not cell:
+                    continue
+                kind = "в колонке категорий не допустимая категория" if ("categor" in head[k].lower() or "категор" in head[k].lower()) else "в таблице серии не категория, а значение"
+                defects.append({"type": kind, "context": f"{head[k]}: {cell}"})
     for t in doc["paragraphs"]:
-        for m in re.finditer(r"IC50[^.;]{0,30}?(?:=|of|was|is)\s*(\d+(?:[.,]\d+)?)\s*(?:nM|µM|uM)", t):
-            defects.append({"type": "точное значение IC50 в тексте", "context": _ctx(t, m)})
-    return result("disclosure", len(defects), not defects, {"defects": defects[:30], "total": len(defects)})
+        for m in exact.finditer(t):
+            defects.append({"type": "точное значение показателя активности в тексте", "context": _ctx(t, m)})
+    return result("disclosure", len(defects), not defects, {"defects": defects[:30], "total": len(defects), "labels": sorted(labels)})
 
 
 DOC_METRICS = [doc_hygiene, code_leak, claims_consistency, definition_coverage, disclosure]

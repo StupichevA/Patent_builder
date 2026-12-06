@@ -1,4 +1,11 @@
 {
+  "case_config": {
+    "title": "SMALL MOLECULE INHIBITORS OF UBIQUITIN SPECIFIC PROTEASE 1 USP1 AND USES THEREOF",
+    "target": "ubiquitin specific protease 1 (USP1)",
+    "action": "inhibitor",
+    "disease": "cancer",
+    "configured": true
+  },
   "case_files": [
     "bio.docx",
     "synthesis.docx",
@@ -107,5 +114,7 @@
     }
   ],
   "used_llm": false,
-  "elapsed_s": 1.86
+  "project_mode": false,
+  "internal_codes": {},
+  "elapsed_s": 2.19
 }

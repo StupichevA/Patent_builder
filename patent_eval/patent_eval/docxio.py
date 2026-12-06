@@ -9,12 +9,14 @@ KNOWN_EXTRA = ["CROSS REFERENCE TO RELATED APPLICATIONS", "BRIEF DESCRIPTION OF 
 MARK = re.compile(r"^\[\d{4}\]\s*")
 
 
-def read_output(path):
+def read_output(path, sections=None):
+    """sections: дополнительные заголовки разделов (если у заявки нестандартный состав разделов)."""
+    known = set(SECTIONS) | set(KNOWN_EXTRA) | set(sections or [])
     doc = Document(str(path))
     paras = [p.text.strip() for p in doc.paragraphs]
     headings, sections, current = [], {}, None
     for t in paras:
-        if t in SECTIONS or t in KNOWN_EXTRA:
+        if t in known:
             headings.append(t)
             current = t
             sections[current] = []

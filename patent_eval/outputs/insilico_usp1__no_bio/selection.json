@@ -43,7 +43,7 @@
     ]
   },
   "positions": {
-    "R9": [
+    "R1": [
       {
         "text": "hydrogen",
         "supported": true,
@@ -92,7 +92,7 @@
         "examples": []
       }
     ],
-    "R10": [
+    "R2": [
       {
         "text": "hydrogen",
         "supported": true,
@@ -142,7 +142,7 @@
         "examples": []
       }
     ],
-    "R11": [
+    "R3": [
       {
         "text": "hydrogen",
         "supported": true,
@@ -186,7 +186,7 @@
         "examples": []
       }
     ],
-    "R11'": [
+    "R3'": [
       {
         "text": "hydrogen",
         "supported": true,
