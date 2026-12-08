@@ -14,7 +14,7 @@ markush_builder.py - построение формулы Маркуша из SDF
     python markush_builder.py mols.sdf --out out/ --min-support 2
     python markush_builder.py mols.sdf --ids ids.csv   # ids.csv: строка на запись SDF, колонки: sdf_index,patent_no
 
-Требуется RDKit. НЕ тестировалось на ваших данных: проверьте результат глазами.
+Требуется RDKit.
 Известные ограничения: симметричное ядро может дать неверное сопоставление позиций;
 заместители, соединённые с ядром в двух и более точках (мостики, переменное кольцо B),
 выносятся в список unresolved_bridges и требуют ручного/LLM-обобщения.
