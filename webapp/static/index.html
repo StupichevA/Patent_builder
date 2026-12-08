@@ -110,8 +110,8 @@
   <!-- ===================== 1. ЗАГРУЗКА ===================== -->
   <section class="card">
     <h2><span class="step">1</span>Загрузите файлы</h2>
-    <div id="drop"><b>Перетащите файлы сюда</b> или нажмите, чтобы выбрать<br><span class="muted">SDF/MOL, DOCX, PDF, XLSX, CSV, TXT, MD</span></div>
-    <input type="file" id="picker" multiple hidden accept=".sdf,.mol,.docx,.pdf,.xlsx,.xlsm,.csv,.tsv,.txt,.md">
+    <div id="drop"><b>Перетащите файлы сюда</b> или нажмите, чтобы выбрать<br><span class="muted">SDF/MOL, DOCX, PDF, XLSX, CSV, TXT, MD, JSON (case_config.json)</span></div>
+    <input type="file" id="picker" multiple hidden accept=".sdf,.mol,.docx,.pdf,.xlsx,.xlsm,.csv,.tsv,.txt,.md,.json">
     <div id="files"></div>
     <div style="margin-top:14px"><button class="main" id="analyze" disabled>Проанализировать</button></div>
     <div id="upMsg"></div>
@@ -210,7 +210,7 @@ const CLASS_SIZE = { alkyl: 12, haloalkyl: 12, alkoxy: 12, alkenyl: 6, alkynyl: 
 const key = (p, i) => p + '|' + i;
 const conf = d => d.examples.filter(e => status[e] === 'confirmed').length;
 const proph = d => d.examples.filter(e => status[e] !== 'confirmed').length;
-const size = d => d.kind === 'exact' ? 1 : (CLASS_SIZE[d.cls] || 5);
+const size = d => d.kind === 'exact' ? 1 : (((DATA && DATA.class_sizes) || {})[d.cls] || CLASS_SIZE[d.cls] || 5);
 function defRisk(d) { const c = conf(d), p = proph(d); const b = c >= 2 ? 0 : c === 1 ? 1 : p > 0 ? 2 : 3; return b * (d.kind === 'class' ? 1.5 : 1); }
 const selectedDefs = p => DATA.positions[p].filter((d, i) => sel.has(key(p, i)));
 const covered = id => POS.every(p => selectedDefs(p).some(d => d.examples.includes(id)));

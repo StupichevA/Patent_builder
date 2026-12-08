@@ -30,7 +30,7 @@ class FakeMB:
         return [(1, object()), (2, object())]
 
     @staticmethod
-    def compute_json(mols):
+    def compute_json(mols, *a, **kw):
         return MK
 
 

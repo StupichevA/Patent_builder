@@ -13,8 +13,21 @@
   "background": "USP1 participates in DNA damage repair.",
   "assays": [{"key": "usp1", "title": "USP1/UAF1 enzymatic assay", "keywords": ["usp1", "uaf1"]}],
   "ic50_categories": {"A": 50, "B": 1000, "C": 10000},
-  "herg_intervals_uM": [10, 20]
+  "herg_intervals_uM": [10, 20],
+  "markush": {
+    "rules": {"alkyl": {"text": "optionally substituted C1-8 alkyl", "min": 1, "max": 8},
+              "cycloalkyl": "optionally substituted C3-8 cycloalkyl"},
+    "extensions": ["halo", "alkyl"],
+    "class_sizes": {"alkyl": 20}
+  },
+  "term_definitions": {"cycloalkyl": "The term \\"cycloalkyl\\" refers to a saturated monocyclic or bicyclic carbocyclic group ..."}
 }
+
+markush.rules: формулировки широкого варианта по классам заместителей (текст, для alkyl/haloalkyl/alkoxy ещё min/max);
+markush.extensions: какие классы добавлять в широкий вариант без примеров ([] = не добавлять);
+markush.class_sizes: приблизительное число вариантов класса для оценки «комбинаций» в интерфейсе;
+term_definitions: свои формулировки определений терминов в Detailed Description (ключ = термин).
+Всё необязательно; без этих полей работают стандартные формулировки.
 """
 from __future__ import annotations
 
@@ -25,6 +38,20 @@ from pathlib import Path
 from typing import Any
 
 CONFIG_NAME = "case_config.json"
+# Классы заместителей, для которых можно переопределить формулировку широкого варианта, и слова, которые в ней обязаны быть
+# (иначе определение термина в Detailed Description перестанет соответствовать формуле).
+RULE_CLASSES = {
+    "alkyl": r"alkyl", "haloalkyl": r"haloalkyl", "alkoxy": r"alkoxy|-OR", "alkenyl": r"alkenyl", "alkynyl": r"alkynyl",
+    "heteroalkyl": r"heteroalkyl", "cycloalkyl": r"(?<!hetero)cycloalkyl", "heterocycloalkyl": r"heterocycloalkyl",
+    "aryl": r"aryl|phenyl", "heteroaryl": r"heteroaryl", "cage": r"cage", "amino": r".", "carbonyl": r".", "halo": r"halo",
+    "cyano": r"cyano|-CN",
+}
+RANGE_CLASSES = {"alkyl", "haloalkyl", "alkoxy"}
+# Термины, определения которых можно заменить: ключ -> как термин записан в кавычках
+TERM_NAMES = {"halo": "halo", "alkyl": "alkyl", "haloalkyl": "haloalkyl", "alkoxy": "alkoxy", "alkenyl": "alkenyl",
+              "alkynyl": "alkynyl", "heteroalkyl": "heteroalkyl", "cycloalkyl": "cycloalkyl",
+              "heterocycloalkyl": "heterocycloalkyl", "aryl": "aryl", "heteroaryl": "heteroaryl",
+              "cage": "cage carbocycle", "cyano": "cyano", "optionally_substituted": "optionally substituted"}
 VERBS = {"inhibitor": "inhibiting", "agonist": "activating", "antagonist": "antagonizing",
          "modulator": "modulating", "activator": "activating", "degrader": "degrading"}
 
@@ -51,6 +78,10 @@ class CaseConfig:
     ic50_c: float = 10000.0
     herg_low: float = 10.0
     herg_high: float = 20.0
+    markush_rules: dict = field(default_factory=dict)        # класс -> (текст, мин., макс.)
+    markush_extensions: list | None = None                   # None = стандартные расширения
+    class_sizes: dict = field(default_factory=dict)
+    term_overrides: dict = field(default_factory=dict)       # термин -> текст определения
     configured: bool = False
 
     # ---- производные формулировки
@@ -77,7 +108,8 @@ class CaseConfig:
 
     def to_dict(self) -> dict[str, Any]:
         return {"title": self.title, "target": self.target, "action": self.action, "disease": self.disease,
-                "configured": self.configured}
+                "configured": self.configured, "custom_markush": bool(self.markush_rules or self.markush_extensions is not None),
+                "custom_terms": sorted(self.term_overrides)}
 
 
 def default_config() -> CaseConfig:
@@ -120,7 +152,53 @@ def parse_config(data: dict[str, Any]) -> CaseConfig:
     if len(hl) != 2 or not 0 < float(hl[0]) < float(hl[1]):
         raise ValueError("case_config.json: herg_intervals_uM = [нижний, верхний], нижний < верхний")
     cfg.herg_low, cfg.herg_high = float(hl[0]), float(hl[1])
+    _parse_markush(data, cfg)
     return cfg
+
+
+def _parse_markush(data: dict[str, Any], cfg: "CaseConfig") -> None:
+    mk = data.get("markush") or {}
+    if not isinstance(mk, dict):
+        raise ValueError("case_config.json: «markush» должен быть объектом")
+    for cls, raw in (mk.get("rules") or {}).items():
+        if cls not in RULE_CLASSES:
+            raise ValueError(f"case_config.json: markush.rules: неизвестный класс «{cls}» (допустимы: {', '.join(sorted(RULE_CLASSES))})")
+        raw = {"text": raw} if isinstance(raw, str) else raw
+        text = str((raw or {}).get("text") or "").strip()
+        if not text or len(text) > 200 or "\n" in text or "{{" in text:
+            raise ValueError(f"case_config.json: markush.rules.{cls}: нужен непустой текст в одну строку до 200 знаков")
+        if not re.search(RULE_CLASSES[cls], text, re.I):
+            raise ValueError(f"case_config.json: markush.rules.{cls}: в тексте должно быть слово класса ({RULE_CLASSES[cls]}), иначе определение не совпадёт с формулой")
+        lo, hi = raw.get("min"), raw.get("max")
+        if (lo is None) != (hi is None):
+            raise ValueError(f"case_config.json: markush.rules.{cls}: задайте и min, и max, либо ни одного")
+        if lo is not None:
+            if cls not in RANGE_CLASSES:
+                raise ValueError(f"case_config.json: markush.rules.{cls}: диапазон поддерживается только для {', '.join(sorted(RANGE_CLASSES))}")
+            if not (isinstance(lo, int) and isinstance(hi, int) and 1 <= lo <= hi <= 30):
+                raise ValueError(f"case_config.json: markush.rules.{cls}: min и max — целые, 1 ≤ min ≤ max ≤ 30")
+            if cls in ("alkyl", "haloalkyl") and f"C{lo}-{hi}" not in text:
+                raise ValueError(f"case_config.json: markush.rules.{cls}: в тексте должен быть диапазон C{lo}-{hi}")
+        cfg.markush_rules[cls] = (text, lo, hi)
+    ext = mk.get("extensions")
+    if ext is not None:
+        if not isinstance(ext, list) or any(e not in RULE_CLASSES for e in ext):
+            raise ValueError("case_config.json: markush.extensions — список классов из: " + ", ".join(sorted(RULE_CLASSES)))
+        cfg.markush_extensions = list(ext)
+    for cls, n in (mk.get("class_sizes") or {}).items():
+        if cls not in RULE_CLASSES or not isinstance(n, int) or not 1 <= n <= 1000:
+            raise ValueError(f"case_config.json: markush.class_sizes.{cls}: известный класс и целое число 1-1000")
+        cfg.class_sizes[cls] = n
+    for term, text in (data.get("term_definitions") or {}).items():
+        if term not in TERM_NAMES:
+            raise ValueError(f"case_config.json: term_definitions: неизвестный термин «{term}» (допустимы: {', '.join(sorted(TERM_NAMES))})")
+        text = str(text or "").strip()
+        name = TERM_NAMES[term]
+        if not re.search(rf'(?:term|terms)\s+["“]{re.escape(name)}["”][^.]{{0,80}}\b(?:refers?|means?)\b', text, re.I):
+            raise ValueError(f"case_config.json: term_definitions.{term}: текст должен начинаться как The term \"{name}\" refers to …")
+        if len(text) > 600 or "\n" in text:
+            raise ValueError(f"case_config.json: term_definitions.{term}: одна строка до 600 знаков")
+        cfg.term_overrides[term] = text
 
 
 def load_config(path: str | Path | None) -> CaseConfig:

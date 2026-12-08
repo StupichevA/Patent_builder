@@ -1063,28 +1063,30 @@ def set_table_borders(table, color: str = "FFFFFF", size: str = "0") -> None:
 
 
 TERM_DEFINITIONS = [
-    # (regex по тексту определений формулы, определение). Порядок = порядок в тексте заявки.
-    (r"\bhalo(?!alkyl)|halogen", "The terms \"halo\" and \"halogen\" refer to fluoro, chloro, bromo or iodo."),
-    (r"\balkyl\b|\balkyl,", "The term \"alkyl\" refers to a saturated straight-chain or branched hydrocarbon group having the indicated number of carbon atoms, for example C1-6 alkyl refers to an alkyl group having from 1 to 6 carbon atoms."),
-    (r"haloalkyl", "The term \"haloalkyl\" refers to an alkyl group in which one or more hydrogen atoms are replaced by halo."),
-    (r"alkoxy|-OR\b", "The term \"alkoxy\" refers to a group of the formula -OR, wherein R is alkyl as defined herein."),
-    (r"alkenyl", "The term \"alkenyl\" refers to a straight-chain or branched hydrocarbon group having the indicated number of carbon atoms and at least one carbon-carbon double bond."),
-    (r"alkynyl", "The term \"alkynyl\" refers to a straight-chain or branched hydrocarbon group having the indicated number of carbon atoms and at least one carbon-carbon triple bond."),
-    (r"heteroalkyl", "The term \"heteroalkyl\" refers to a straight-chain or branched saturated group having the indicated total number of carbon and heteroatom chain members, in which one or more carbon atoms are replaced by a heteroatom independently selected from N, O and S."),
-    (r"(?<!hetero)cycloalkyl", "The term \"cycloalkyl\" refers to a saturated monocyclic carbocyclic group having the indicated number of ring carbon atoms, for example C3-6 cycloalkyl refers to a cycloalkyl group having from 3 to 6 ring carbon atoms."),
-    (r"heterocycloalkyl", "The term \"heterocycloalkyl\" refers to a saturated monocyclic group having the indicated number of ring members, in which one or more ring members are heteroatoms independently selected from N, O and S."),
-    (r"(?<!hetero)aryl|phenyl", "The term \"aryl\" refers to an aromatic carbocyclic group, for example phenyl."),
-    (r"heteroaryl", "The term \"heteroaryl\" refers to a monocyclic or bicyclic aromatic group having one or more ring heteroatoms independently selected from N, O and S, the remaining ring members being carbon."),
-    (r"cage", "The term \"cage carbocycle\" refers to a saturated polycyclic bridged carbocyclic group, which may be used as a bioisostere of a phenyl ring."),
-    (r"\bcyano\b|-CN", "The term \"cyano\" refers to the group -CN."),
-    (r"optionally substituted", "The term \"optionally substituted\" means that one or more hydrogen atoms of the indicated group are optionally replaced by substituents independently selected from halo, cyano, hydroxy, C1-6 alkyl, C1-6 alkoxy and amino."),
+    # (ключ термина, regex по тексту определений формулы, определение). Порядок = порядок в тексте заявки.
+    ("halo", r"\bhalo(?!alkyl)|halogen", "The terms \"halo\" and \"halogen\" refer to fluoro, chloro, bromo or iodo."),
+    ("alkyl", r"\balkyl\b|\balkyl,", "The term \"alkyl\" refers to a saturated straight-chain or branched hydrocarbon group having the indicated number of carbon atoms, for example C1-6 alkyl refers to an alkyl group having from 1 to 6 carbon atoms."),
+    ("haloalkyl", r"haloalkyl", "The term \"haloalkyl\" refers to an alkyl group in which one or more hydrogen atoms are replaced by halo."),
+    ("alkoxy", r"alkoxy|-OR\b", "The term \"alkoxy\" refers to a group of the formula -OR, wherein R is alkyl as defined herein."),
+    ("alkenyl", r"alkenyl", "The term \"alkenyl\" refers to a straight-chain or branched hydrocarbon group having the indicated number of carbon atoms and at least one carbon-carbon double bond."),
+    ("alkynyl", r"alkynyl", "The term \"alkynyl\" refers to a straight-chain or branched hydrocarbon group having the indicated number of carbon atoms and at least one carbon-carbon triple bond."),
+    ("heteroalkyl", r"heteroalkyl", "The term \"heteroalkyl\" refers to a straight-chain or branched saturated group having the indicated total number of carbon and heteroatom chain members, in which one or more carbon atoms are replaced by a heteroatom independently selected from N, O and S."),
+    ("cycloalkyl", r"(?<!hetero)cycloalkyl", "The term \"cycloalkyl\" refers to a saturated monocyclic carbocyclic group having the indicated number of ring carbon atoms, for example C3-6 cycloalkyl refers to a cycloalkyl group having from 3 to 6 ring carbon atoms."),
+    ("heterocycloalkyl", r"heterocycloalkyl", "The term \"heterocycloalkyl\" refers to a saturated monocyclic group having the indicated number of ring members, in which one or more ring members are heteroatoms independently selected from N, O and S."),
+    ("aryl", r"(?<!hetero)aryl|phenyl", "The term \"aryl\" refers to an aromatic carbocyclic group, for example phenyl."),
+    ("heteroaryl", r"heteroaryl", "The term \"heteroaryl\" refers to a monocyclic or bicyclic aromatic group having one or more ring heteroatoms independently selected from N, O and S, the remaining ring members being carbon."),
+    ("cage", r"cage", "The term \"cage carbocycle\" refers to a saturated polycyclic bridged carbocyclic group, which may be used as a bioisostere of a phenyl ring."),
+    ("cyano", r"\bcyano\b|-CN", "The term \"cyano\" refers to the group -CN."),
+    ("optionally_substituted", r"optionally substituted", "The term \"optionally substituted\" means that one or more hydrogen atoms of the indicated group are optionally replaced by substituents independently selected from halo, cyano, hydroxy, C1-6 alkyl, C1-6 alkoxy and amino."),
 ]
 
 
-def term_definitions(markush_lines: list[str]) -> list[str]:
-    """Определения терминов, которые реально встречаются в определениях переменных формулы (I)."""
+def term_definitions(markush_lines: list[str], overrides: dict[str, str] | None = None) -> list[str]:
+    """Определения терминов, которые реально встречаются в определениях переменных формулы (I).
+    overrides: свои формулировки из case_config.json (term_definitions), ключ = термин."""
     text = " ".join(markush_lines)
-    return [definition for pattern, definition in TERM_DEFINITIONS if re.search(pattern, text, re.I)]
+    overrides = overrides or {}
+    return [overrides.get(key, definition) for key, pattern, definition in TERM_DEFINITIONS if re.search(pattern, text, re.I)]
 
 
 def extract_markush_lines(path: Path | None, with_flags: bool = False) -> list[str]:
@@ -1137,7 +1139,7 @@ def patent_heading(doc: Document, title: str) -> None:
 def is_subheading(block: str) -> bool:
     """Короткая строка без точки и без глагола - подзаголовок (Intermediate A, General Methods: LC-MS, Example 3: ...)."""
     return ("\n" not in block and 2 <= len(block) <= 90 and not re.search(r"[.;,:]$", block)
-            and not re.search(r"\b(was|were|is|are|has|have|can|may)\b", block) and block[:1].isupper())
+            and not re.search(r"\b(was|were|is|are|has|have|can|may)\b", block) and block[:1].isalnum())  # hERG assay - тоже заголовок
 
 
 def subheading(doc: Document, text: str) -> None:
@@ -1315,7 +1317,7 @@ def write_docx(
     before, _, after = sections.get("DETAILED DESCRIPTION", "[DATA NOT PROVIDED]").partition(FORMULA_MARK)
     numbered_patent_body(doc, before, counter)
     if markush_lines:
-        defs = term_definitions(markush_lines)
+        defs = term_definitions(markush_lines, getattr(cfg, "term_overrides", None))
         if defs:
             numbered_patent_body(doc, "As used herein, the following terms have the meanings indicated below.\n\n" + "\n\n".join(defs), counter)
     if structure_images or markush_lines:

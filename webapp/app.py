@@ -218,7 +218,11 @@ def analyze():
         mols = mb.load_mols(str(sdf))
         if len(mols) < 2:
             return jsonify(error="В SDF меньше двух читаемых структур: формулу Маркуша построить нельзя."), 400
-        mk = mb.compute_json(mols)
+        mk = mb.compute_json(mols, rules=cfg.markush_rules or None, extensions=cfg.markush_extensions)
+        if cfg.markush_rules or cfg.markush_extensions is not None:
+            notes.append("Определения заместителей для широкого варианта взяты из case_config.json (" + ", ".join(sorted(cfg.markush_rules)) + ("; расширения: " + (", ".join(cfg.markush_extensions) or "нет") if cfg.markush_extensions is not None else "") + "). Проверьте формулировки перед подачей.")
+        if cfg.term_overrides:
+            notes.append("Определения терминов в Detailed Description заменены из case_config.json: " + ", ".join(sorted(cfg.term_overrides)) + ".")
         pool = build_pool(mk)
 
         # Все данные берутся только из SDF и двух записок. Соединение подтверждено, если синтез описан с LC-MS и ЯМР.
@@ -366,7 +370,7 @@ def analyze():
             notes.append("Часть заместителей соединена с ядром в нескольких точках (мостики, переменное кольцо): "
                          "они не вошли в конструктор и требуют ручного описания.")
         return jsonify(token=token, files=[p.name for p in used], compounds=comps, free_notes=free_notes,
-                       variable_atoms=mk["variable_atoms"], positions=pool, formula_img=formula_img,
+                       variable_atoms=mk["variable_atoms"], positions=pool, formula_img=formula_img, class_sizes=cfg.class_sizes,
                        notes=notes, counts={"fragments": len(fragments), "rows": len(rows), "structures": len(structures)})
     except Exception as exc:
         traceback.print_exc()

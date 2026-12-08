@@ -1,0 +1,17 @@
+{
+  "title": "SMALL MOLECULE INHIBITORS OF EXAMPLE TARGET AND USES THEREOF",
+  "target": {"name": "example kinase", "short": "EXK"},
+  "action": "inhibitor",
+  "disease": {"name": "cancer"},
+  "markush": {
+    "rules": {
+      "alkyl": {"text": "optionally substituted C1-8 alkyl", "min": 1, "max": 8},
+      "cycloalkyl": "optionally substituted C3-8 cycloalkyl"
+    },
+    "extensions": ["halo", "alkyl"],
+    "class_sizes": {"alkyl": 20}
+  },
+  "term_definitions": {
+    "cycloalkyl": "The term \"cycloalkyl\" refers to a saturated monocyclic or bicyclic carbocyclic group having the indicated number of ring carbon atoms."
+  }
+}

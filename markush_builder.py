@@ -296,8 +296,18 @@ class Definition:
         return self.nmin is None or (n is not None and self.nmin <= n <= self.nmax)
 
 
-def build_defs(stats, level, min_support):
-    """stats: {smiles: set(mol_id)} для одной позиции R. -> список Definition."""
+def effective_rules(rules=None):
+    """Стандартные формулировки широкого варианта + переопределения из case_config.json: {класс: (текст, мин., макс.)}."""
+    merged = dict(BROAD_RULES)
+    merged.update(rules or {})
+    return merged
+
+
+def build_defs(stats, level, min_support, rules=None, extensions=None):
+    """stats: {smiles: set(mol_id)} для одной позиции R. -> список Definition.
+    rules / extensions: переопределения широкого варианта (по умолчанию BROAD_RULES и BROAD_EXTENSIONS)."""
+    R = effective_rules(rules)
+    EXT = BROAD_EXTENSIONS if extensions is None else extensions
     defs = []
     by_cls = defaultdict(lambda: {"ids": set(), "ns": [], "smiles": set()})
     for smi, ids in stats.items():
@@ -325,13 +335,13 @@ def build_defs(stats, level, min_support):
             else:
                 exact(d)
         else:  # broad
-            text, lo, hi = BROAD_RULES.get(cls, (cls, None, None))
+            text, lo, hi = R.get(cls, (cls, None, None))
             defs.append(Definition(text, "class", cls=cls, nmin=lo, nmax=hi, examples=sorted(d["ids"])))
     if level == "broad" and any(c != "H" for c in by_cls):
         have = {d.cls for d in defs if d.kind == "class"}
-        for cls in BROAD_EXTENSIONS:
-            if cls not in have:
-                text, lo, hi = BROAD_RULES[cls]
+        for cls in EXT:
+            if cls not in have and cls in R:
+                text, lo, hi = R[cls]
                 defs.append(Definition(text, "class", cls=cls, nmin=lo, nmax=hi, examples=[], supported=False))
     return defs
 
@@ -456,14 +466,14 @@ def draw_core(core, var_atoms, label_idx, slot_keys, path):
         print(f"[warn] рисунок ядра не построен: {e}")
 
 
-def compute_json(mols, min_support=2, ids=None):
+def compute_json(mols, min_support=2, ids=None, rules=None, extensions=None):
     """То же, что main(), но без файлов: возвращает словарь формата markush.json
     + 'substituents' ({sdf_index: {R-метка: SMILES}}) и 'bridges' (нерешённые мостики)."""
     ids = ids or {}
     core, mcs, matches, elems, var_atoms, label_idx, slot_keys, stats, per_mol, bridges = build(mols, min_support)
     levels = {}
     for level in ("narrow", "medium", "broad"):
-        level_defs = {key: build_defs(stats[key], level, min_support) for key in slot_keys}
+        level_defs = {key: build_defs(stats[key], level, min_support, rules, extensions) for key in slot_keys}
         metrics = evaluate(level_defs, mols, per_mol, slot_keys)
         text = render_text(level, level_defs, elems, var_atoms, label_idx, slot_keys, ids)
         levels[level] = (level_defs, metrics, text)
@@ -501,7 +511,13 @@ def main():
     ap.add_argument("--out", default="markush_out")
     ap.add_argument("--min-support", type=int, default=2, help="мин. число соединений для класса в среднем варианте")
     ap.add_argument("--ids", help="CSV: номер записи SDF, патентный номер")
+    ap.add_argument("--config", help="case_config.json: свои определения и диапазоны заместителей для широкого варианта")
     a = ap.parse_args()
+    rules = ext = None
+    if a.config:
+        import case_config
+        _cfg = case_config.load_config(a.config)
+        rules, ext = _cfg.markush_rules or None, _cfg.markush_extensions
 
     os.makedirs(a.out, exist_ok=True)
     mols = load_mols(a.sdf)
@@ -510,7 +526,7 @@ def main():
 
     levels = {}
     for level in ("narrow", "medium", "broad"):
-        level_defs = {key: build_defs(stats[key], level, a.min_support) for key in slot_keys}
+        level_defs = {key: build_defs(stats[key], level, a.min_support, rules, ext) for key in slot_keys}
         metrics = evaluate(level_defs, mols, per_mol, slot_keys)
         text = render_text(level, level_defs, elems, var_atoms, label_idx, slot_keys, ids)
         levels[level] = (level_defs, metrics, text)
