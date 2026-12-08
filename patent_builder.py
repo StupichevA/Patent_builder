@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build an editable patent-application draft from local research files.
 
-Supported inputs: DOCX, PDF, XLSX/XLSM, CSV/TSV, SDF/MOL and plain text.
+Supported inputs: DOCX, PDF, XLSX/XLSM, CSV/TSV, SDF/MOL, JSON and plain text.
 The program never silently invents missing experimental data.  LLM output is
 optional and is grounded in a compact JSON representation of parsed facts.
 """
